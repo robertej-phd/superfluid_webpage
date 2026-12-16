@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: fluid-systems
+    runtime: docker
+    branch: main
+    autoDeployTrigger: commit
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_TO
+        sync: false

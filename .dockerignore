@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!uv.lock
+!app/
+!portfolio/
+**/__pycache__
+**/.env*
+**/*.pyc

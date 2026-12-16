@@ -1,0 +1,122 @@
+import asyncio
+from pathlib import Path
+from time import monotonic
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
+
+from .config import Settings
+from .inquiries import Inquiry, notify
+from .quotes import MAX_MODEL, PreviewEngine, QuoteEngine, process_upload
+
+ROOT = Path(__file__).resolve().parent.parent
+templates = Jinja2Templates(directory=ROOT / "app/templates")
+
+
+class FormLimit:
+    def __init__(self):
+        self.reset = monotonic() + 60
+        self.counts: dict[str, int] = {}
+
+    def check(self, request: Request, max_bytes: int):
+        if monotonic() >= self.reset:
+            self.counts.clear()
+            self.reset = monotonic() + 60
+        address = request.client.host if request.client else "unknown"
+        if self.counts.get(address, 0) >= 5 or len(self.counts) >= 1000:
+            raise HTTPException(429, "Please try again in a minute.", headers={"Retry-After": "60"})
+        self.counts[address] = self.counts.get(address, 0) + 1
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal() or "transfer-encoding" in request.headers:
+            raise HTTPException(411, "A fixed request length is required.")
+        if len(length) > 10 or int(length) > max_bytes:
+            raise HTTPException(413, "Request too large.")
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            raise HTTPException(403, "Submit from this site.")
+
+
+def create_app(settings: Settings | None = None, engine: QuoteEngine | None = None) -> FastAPI:
+    settings = settings or Settings()
+    app = FastAPI(openapi_url=None)
+    inquiries = FormLimit()
+    uploads = FormLimit()
+    slots = asyncio.Semaphore(2)
+    if settings.development and engine is None:
+        engine = PreviewEngine()
+    preview = isinstance(engine, PreviewEngine)
+    if preview and not settings.development:
+        raise ValueError("Preview engine requires development mode")
+
+    @app.get("/healthz")
+    async def health():
+        return {"status": "ok"}
+
+    def consulting_page(request: Request, status=200, **context):
+        return templates.TemplateResponse(
+            request, "consulting.html", {"development": settings.development, "values": {}, **context},
+            status_code=status, headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/consulting")
+    async def consulting(request: Request):
+        return consulting_page(request)
+
+    @app.get("/consulting/thanks")
+    async def thanks(request: Request):
+        return consulting_page(request, success=True)
+
+    @app.post("/consulting")
+    async def submit(request: Request):
+        inquiries.check(request, 65536)
+        async with request.form(max_files=0, max_fields=5) as form:
+            try:
+                inquiry = Inquiry.model_validate(dict(form))
+            except ValidationError as error:
+                fields = ", ".join(str(item["loc"][0]) for item in error.errors())
+                return consulting_page(request, 422, values=form, error=f"Please check: {fields}.")
+            if not await notify(settings, inquiry):
+                return consulting_page(request, 503, values=form, error="Could not send. Please try again later.")
+        return RedirectResponse("/consulting/thanks", status_code=303)
+
+    @app.get("/printing")
+    @app.post("/printing")
+    async def printing(request: Request):
+        result = None
+        if request.method == "POST":
+            if engine is None:
+                raise HTTPException(503, "Online quotes are not available.")
+            uploads.check(request, MAX_MODEL + 16384)
+            if slots.locked():
+                raise HTTPException(503, "Busy. Please retry later.")
+            try:
+                async with slots, asyncio.timeout(60):
+                    result = await process_upload(request, engine)
+            except TimeoutError as exc:
+                raise HTTPException(408, "Upload timed out.") from exc
+        return templates.TemplateResponse(
+            request, "printing.html",
+            {"materials": engine.materials if engine else (), "preview": preview, "result": result},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/llms.txt")
+    async def llms(request: Request):
+        features = settings.features(request.url.hostname)
+        if "llms" not in features:
+            raise HTTPException(404)
+        text = "# Hyperfluid Systems\n\n- [Portfolio](/)\n- [Consulting](/consulting)\n- [3D printing](/printing)\n"
+        if "agents" in features:
+            text += "- [Agent guidance](/agents)\n"
+        return PlainTextResponse(text, headers={"Cache-Control": "no-store"})
+
+    @app.get("/agents")
+    async def agents(request: Request):
+        if "agents" not in settings.features(request.url.hostname):
+            raise HTTPException(404)
+        return templates.TemplateResponse(request, "agents.html", headers={"Cache-Control": "no-store"})
+
+    app.mount("/", StaticFiles(directory=ROOT / "portfolio", html=True))
+    return app
