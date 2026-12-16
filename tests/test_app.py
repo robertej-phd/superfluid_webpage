@@ -1,13 +1,16 @@
+import re
 from decimal import Decimal
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from starlette.datastructures import UploadFile
 
 from app.config import Settings
 from app.main import create_app
 from app.quotes import MAX_MODEL, PreviewEngine, Quote
 
+HOSTS = ["superfluid.systems", "hyperfluid.systems"]
 INQUIRY = {"name": "Ada", "email": "ada@example.org", "description": "Review a design"}
 PRINT = {"quantity": "2", "material": "Sample material A"}
 MODEL = {"model": ("sample.stl", b"solid test\nendsolid test")}
@@ -113,7 +116,8 @@ def test_preview(client):
     assert client.post("/printing", data=PRINT, files={"model": ("bad.zip", b"bad")}).status_code == 422
 
 
-def test_engine_integration():
+@pytest.mark.parametrize("mode", [None, "proxy"])
+def test_engine_integration(mode):
     class FixtureEngine:
         materials = (PRINT["material"],)
 
@@ -124,6 +128,86 @@ def test_engine_integration():
             return Quote("TEST", Decimal("1.23"), "USD")
 
     engine = FixtureEngine()
-    with TestClient(create_app(engine=engine)) as client:
+    with TestClient(create_app(Settings(quote_mode=mode), engine=engine)) as client:
+        assert "File-size demo" not in client.get("/printing").text
         assert "1.23 USD" in client.post("/printing", data=PRINT, files=MODEL).text
         assert engine.stream.closed
+
+
+@pytest.fixture
+def closed_uploads(monkeypatch):
+    streams = []
+    original = UploadFile.close
+
+    async def track_close(upload):
+        streams.append(upload.file)
+        await original(upload)
+
+    monkeypatch.setattr(UploadFile, "close", track_close)
+    yield
+    assert streams and all(stream.closed for stream in streams)
+
+
+@pytest.mark.parametrize("size,material,quantity,expected", [
+    (1, "PLA", 1, "7.10"),
+    (65536, "PLA", 2, "9.45"),
+    (65537, "PLA", 2, "9.65"),
+    (MAX_MODEL, "PETG", 3, "61.75"),
+    (1, "PETG", 9999, "31001.65"),
+])
+def test_proxy_estimates(monkeypatch, closed_uploads, size, material, quantity, expected):
+    monkeypatch.setenv("QUOTE_MODE", "proxy")
+    references = set()
+    with TestClient(create_app()) as client:
+        for host in HOSTS:
+            url = f"https://{host}/printing"
+            page = client.get(url).text
+            assert "PLA" in page and "PETG" in page and "Development mock" not in page
+            response = client.post(
+                url, data={"quantity": str(quantity), "material": material},
+                files={"model": ("private.STL", b"x" * size)},
+            )
+            assert response.status_code == 200
+            for content in (page, response.text):
+                assert "File-size demo" in content
+                assert "no geometry analysis, binding offer, job, order or payment" in content
+            assert "private.STL" not in response.text
+            assert f"Estimated total: {expected} USD" in response.text
+            references.add(re.search(r"Demo estimate · ([0-9a-f]{24})", response.text)[1])
+    assert len(references) == 2
+
+
+@pytest.mark.parametrize("name,size,changes,status", [
+    ("empty.stl", 0, {}, 413),
+    ("big.stl", MAX_MODEL + 1, {}, 413),
+    ("bad.stl.zip", 1, {}, 422),
+    ("sample.stl", 1, {"material": "ABS"}, 422),
+    ("sample.stl", 1, {"quantity": "0"}, 422),
+    ("sample.stl", 1, {"quantity": "1.5"}, 422),
+    ("sample.stl", 1, {"quantity": "10000"}, 422),
+])
+def test_proxy_validation(closed_uploads, name, size, changes, status):
+    with TestClient(create_app(Settings(quote_mode="proxy"))) as client:
+        data = {"material": "PLA", "quantity": "1"} | changes
+        assert client.post("/printing", files={"model": (name, b"x" * size)}, data=data).status_code == status
+
+
+def test_proxy_development():
+    with TestClient(create_app(Settings(app_env="development", quote_mode="proxy"))) as client:
+        data = {"material": "PLA", "quantity": "1"}
+        assert "7.10 USD" in client.post("/printing", files=MODEL, data=data).text
+        assert client.post("/printing", data=data).status_code == 422
+        files = [("model", MODEL["model"])] * 2
+        assert client.post("/printing", files=files, data=data).status_code == 400
+
+
+def test_engine_timeout(closed_uploads):
+    class SlowEngine:
+        materials = ("PLA",)
+
+        async def submit(self, model, material, quantity):
+            raise TimeoutError
+
+    with TestClient(create_app(engine=SlowEngine())) as client:
+        data = {"material": "PLA", "quantity": "1"}
+        assert client.post("/printing", files=MODEL, data=data).status_code == 504

@@ -20,7 +20,7 @@ curl -i -H 'Host: hyperfluid.localhost' http://127.0.0.1:8000/llms.txt  # 200
 uv run --locked pytest -q
 ```
 
-Try `/consulting` with a valid email and at least ten characters of project detail. Try `/printing` with a non-sensitive sample STL. Development validates forms but sends no email, creates no jobs and computes no prices. The tests use simulated mail responses and an injected test engine, not live services.
+Try `/consulting` with a valid email and at least ten characters of project detail. Try `/printing` with a non-sensitive sample STL. By default, development validates forms, sends no email and shows a mock printing result without a price or job. The tests use simulated mail responses and an injected test engine, not live services.
 
 ## Code map
 
@@ -36,6 +36,7 @@ Use environment variables or an untracked `.env` in the working directory. Resta
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `APP_ENV` | `production` | Set `development` only locally. Development never contacts Resend, even with credentials. |
+| `QUOTE_MODE` | unset | Set `proxy` to enable file-size estimates on both hosts. An injected engine takes precedence. |
 | `RESEND_API_KEY` | unset | Resend sending key, required for production inquiries. |
 | `MAIL_FROM` | unset | Plain sender address on a verified Resend domain. |
 | `MAIL_TO` | unset | Plain destination address for private notifications. |
@@ -48,6 +49,24 @@ Omit missing mail values rather than setting invalid addresses. Production fails
 The experiment applies to `hyperfluid.systems`, `www.hyperfluid.systems` and, in development only, `hyperfluid.localhost`. Other names, including the Render hostname, use the baseline. Hostnames are public input, never authentication. Add future independent switches in `Settings.features`, guard each experimental route and test both conditions. Keep shared business logic outside the flags. Do not cache responses across hosts. No MCP, OpenAPI, tracking or agent-specific transaction endpoints are enabled.
 
 Both forms accept fixed-length requests and reject browser-reported cross-site posts. Consulting adds a honeypot. Each form allows five attempts per client address per fixed minute, in memory per process; restarts reset counters. Use one worker initially. Behind a proxy, verify distinct client addresses in staging: Uvicorn trusts loopback by default and may otherwise count proxy peers together. Configure `FORWARDED_ALLOW_IPS` only for verified trusted proxies that sanitize forwarded headers, never arbitrary clients. Use edge or shared limits before scaling out.
+
+## Trying file-size estimates
+
+Set `QUOTE_MODE=proxy` in your local `.env` with `APP_ENV=development` and restart the local server above. Visit `/printing` on both local hosts. Check the file-size disclaimer before and after upload. For a disposable boundary check run this in Bash with the server running:
+
+```bash
+for host in superfluid.localhost hyperfluid.localhost; do
+  for bytes in 65536 65537; do
+    head -c "$bytes" /dev/zero | curl -fsS -H "Host: $host" \
+      -F 'model=@-;filename=sample.stl' -F material=PLA -F quantity=2 \
+      http://127.0.0.1:8000/printing | grep 'Estimated total'
+  done
+done
+```
+
+Expect 9.45 USD then 9.65 USD on each host. Each request adds $4.75 once, plus $2.25 (PLA) or $3.00 (PETG) per copy and $0.10 per started 64 KiB per copy. Only file bytes count. The demo discards uploads, generates a fresh reference and does no geometry analysis. It creates no binding offer, job, order or payment.
+
+To roll back, remove `QUOTE_MODE` from the environment and `.env` and restart. With no injected engine, verify the development mock or production unavailable page on both hosts.
 
 ## Integrating the printing engine
 

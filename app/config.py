@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: Literal["production", "development"] = "production"
+    quote_mode: Literal["proxy"] | None = None
     resend_api_key: SecretStr | None = None
     mail_from: EmailStr | None = None
     mail_to: EmailStr | None = None

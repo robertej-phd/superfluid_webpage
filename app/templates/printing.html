@@ -2,17 +2,24 @@
 {% block heading %}3D printing{% endblock %}
 {% block content %}
 {% if preview %}<p>Development mock · No geometry analysis, job or price is generated. Use a non-sensitive sample only.</p>{% endif %}
+{% if proxy %}
+  <p><strong>File-size demo.</strong> This estimate uses file size, material and quantity only.
+    There is no geometry analysis, binding offer, job, order or payment. Use a non-sensitive sample.
+    The file is discarded after processing.</p>
+{% endif %}
 {% if result %}
-  <h2>{{ 'Mock submission' if preview else 'Request' }} · {{ result.reference }}</h2>
-  {% if result.total is defined %}<p>Quote total: {{ result.total }} {{ result.currency }}</p>
+  <h2>{{ 'Demo estimate' if proxy else 'Mock submission' if preview else 'Request' }} · {{ result.reference }}</h2>
+  {% if result.total is defined %}<p>{{ 'Estimated total' if proxy else 'Quote total' }}: {{ result.total }} {{ result.currency }}</p>
   {% elif not preview %}<p>Processing is pending.</p>{% endif %}
+  {% if not proxy and not preview %}
   <p>Include the reference above in your <a href="/consulting">follow-up inquiry</a>.</p>
+  {% endif %}
 {% elif materials %}
   <form action="/printing" method="post" enctype="multipart/form-data">
     <label>Model (STL, up to 10 MiB)<input type="file" name="model" accept=".stl" required></label>
     <label>Material<select name="material" required>{% for material in materials %}<option>{{ material }}</option>{% endfor %}</select></label>
     <label>Quantity<input name="quantity" type="number" min="1" max="9999" value="1" required></label>
-    <button>{{ 'Test upload' if preview else 'Request quote' }}</button>
+    <button>{{ 'Estimate cost' if proxy else 'Test upload' if preview else 'Request quote' }}</button>
   </form>
 {% else %}
   <p>Online quotes are not yet available. <a href="/consulting">Tell us about your print</a>, including material and quantity.</p>

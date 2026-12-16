@@ -1,6 +1,8 @@
 import asyncio
 from dataclasses import dataclass
 from decimal import Decimal
+from os import SEEK_END
+from secrets import token_hex
 from typing import BinaryIO, Protocol
 
 from fastapi import HTTPException, Request
@@ -27,6 +29,19 @@ class QuoteEngine(Protocol):
     async def submit(self, model: BinaryIO, material: str, quantity: int) -> Quote | Pending:
         """Consume the untrusted STL before returning; the stream is request-scoped."""
         ...
+
+
+class ProxyEngine:
+    """File-size demonstration only. The form owns and closes the spooled stream."""
+
+    materials = ("PLA", "PETG")
+
+    async def submit(self, model: BinaryIO, material: str, quantity: int) -> Quote:
+        file_bytes = model.seek(0, SEEK_END)
+        blocks = (file_bytes + 65535) // 65536
+        base = {"PLA": 225, "PETG": 300}[material]
+        total_cents = 475 + quantity * (base + 10 * blocks)
+        return Quote(token_hex(12), Decimal(total_cents).scaleb(-2), "USD")
 
 
 class PreviewEngine:

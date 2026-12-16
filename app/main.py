@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from .config import Settings
 from .inquiries import Inquiry, notify
-from .quotes import MAX_MODEL, PreviewEngine, QuoteEngine, process_upload
+from .quotes import MAX_MODEL, PreviewEngine, ProxyEngine, QuoteEngine, process_upload
 
 ROOT = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=ROOT / "app/templates")
@@ -44,8 +44,11 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
     inquiries = FormLimit()
     uploads = FormLimit()
     slots = asyncio.Semaphore(2)
-    if settings.development and engine is None:
-        engine = PreviewEngine()
+    if engine is None:
+        if settings.quote_mode == "proxy":
+            engine = ProxyEngine()
+        elif settings.development:
+            engine = PreviewEngine()
     preview = isinstance(engine, PreviewEngine)
     if preview and not settings.development:
         raise ValueError("Preview engine requires development mode")
@@ -98,7 +101,12 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
                 raise HTTPException(408, "Upload timed out.") from exc
         return templates.TemplateResponse(
             request, "printing.html",
-            {"materials": engine.materials if engine else (), "preview": preview, "result": result},
+            {
+                "materials": engine.materials if engine is not None else (),
+                "preview": preview,
+                "proxy": isinstance(engine, ProxyEngine),
+                "result": result,
+            },
             headers={"Cache-Control": "no-store"},
         )
 
