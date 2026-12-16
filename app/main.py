@@ -3,7 +3,7 @@ from pathlib import Path
 from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -117,8 +117,28 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
             raise HTTPException(404)
         text = "# Hyperfluid Systems\n\n- [Portfolio](/)\n- [Consulting](/consulting)\n- [3D printing](/printing)\n"
         if "agents" in features:
-            text += "- [Agent guidance](/agents)\n"
+            text += "- [Agent guidance](/agents)\n- [Navigation manifest](/agents.json)\n"
         return PlainTextResponse(text, headers={"Cache-Control": "no-store"})
+
+    @app.get("/agents.json")
+    async def navigation_manifest(request: Request):
+        if "agents" not in settings.features(request.url.hostname):
+            raise HTTPException(404)
+        return JSONResponse({
+            "guidance": "/agents",
+            "pages": [
+                {"title": "Consulting inquiry", "url": "/consulting"},
+                {"title": "3D printing availability and quotes", "url": "/printing"},
+            ],
+        }, headers={"Cache-Control": "no-store"})
+
+    @app.get("/navigation.js")
+    async def navigation(request: Request):
+        enabled = "agents" in settings.features(request.url.hostname)
+        return Response(
+            (ROOT / "app/navigation.js").read_text() if enabled else "",
+            media_type="text/javascript", headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/agents")
     async def agents(request: Request):

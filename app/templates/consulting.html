@@ -1,17 +1,20 @@
 {% extends 'base.html' %}
 {% block heading %}Consulting inquiry{% endblock %}
+{% block intro %}<p>Describe your challenge, the outcome you need, and any deadlines. Please leave out confidential details.</p>{% endblock %}
 {% block content %}
+<h2>{{ 'Inquiry status' if success else 'Project details' }}</h2>
 {% if development %}<p>Development preview · No email will be sent.</p>{% endif %}
 {% if success %}
   <p>{{ 'Validation passed. Nothing was sent.' if development else 'Thank you. Your inquiry was submitted.' }}</p>
 {% else %}
-  <p>What are you working on? Describe the challenge, the outcome you need and any deadlines. Please leave out confidential details.</p>
   <form method="post" action="/consulting">
-    <label>Name<input name="name" autocomplete="name" required maxlength="120" value="{{ values.name }}"></label>
-    <label>Email<input type="email" name="email" autocomplete="email" required maxlength="254" value="{{ values.email }}"></label>
-    <label>Company or organization (optional)<input name="company" autocomplete="organization" maxlength="160" value="{{ values.company }}"></label>
+    <div class="pair">
+      <label>Name<input name="name" autocomplete="name" required maxlength="120" value="{{ values.name }}"></label>
+      <label>Email<input type="email" name="email" autocomplete="email" required maxlength="254" value="{{ values.email }}"></label>
+    </div>
+    <label>Company or organization <span>(optional)</span><input name="company" autocomplete="organization" maxlength="160" value="{{ values.company }}"></label>
     <label class="trap" aria-hidden="true">Leave empty<input name="website" tabindex="-1" autocomplete="off"></label>
-    <label>Proposed work (10–5,000 characters)<textarea name="description" rows="6" required minlength="10" maxlength="5000">{{ values.description }}</textarea></label>
+    <label>Proposed work <span>(10 characters minimum)</span> <span class="count"></span><textarea name="description" rows="5" required minlength="10" maxlength="5000">{{ values.description }}</textarea></label>
     <button>{{ 'Test inquiry' if development else 'Send inquiry' }}</button>
   </form>
 {% endif %}

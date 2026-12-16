@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 {% block heading %}3D printing{% endblock %}
+{% block plot %}layers{% endblock %}
+{% block intro %}<p>{% if materials %}Choose an STL model, a material, and the number of copies for your print.{% else %}Discuss materials, dimensions, and quantities with us.{% endif %}</p>{% endblock %}
 {% block content %}
+{% if not result and materials %}<h2>Print configuration</h2>{% endif %}
 {% if preview %}<p>Development mock · No geometry analysis, job or price is generated. Use a non-sensitive sample only.</p>{% endif %}
 {% if proxy %}
   <p><strong>File-size demo.</strong> This estimate uses file size, material and quantity only.
@@ -16,9 +19,18 @@
   {% endif %}
 {% elif materials %}
   <form action="/printing" method="post" enctype="multipart/form-data">
-    <label>Model (STL, up to 10 MiB)<input type="file" name="model" accept=".stl" required></label>
-    <label>Material<select name="material" required>{% for material in materials %}<option>{{ material }}</option>{% endfor %}</select></label>
-    <label>Quantity<input name="quantity" type="number" min="1" max="9999" value="1" required></label>
+    <label class="upload">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M12 16V3m-6 6 6-6 6 6M3 15v5h18v-5"/>
+      </svg>
+      <span class="filename">Choose an STL file</span> or drop it here<br>
+      <span>STL model · Up to 10 MiB</span>
+      <input type="file" name="model" aria-label="Model (STL)" accept=".stl" required>
+    </label>
+    <div class="pair">
+      <label>Material<select name="material" required>{% for material in materials %}<option>{{ material }}</option>{% endfor %}</select></label>
+      <label>Quantity<input name="quantity" type="number" min="1" max="9999" value="1" required></label>
+    </div>
     <button>{{ 'Estimate cost' if proxy else 'Test upload' if preview else 'Request quote' }}</button>
   </form>
 {% else %}

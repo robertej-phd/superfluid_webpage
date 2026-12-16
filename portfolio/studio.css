@@ -1,0 +1,145 @@
+:root {
+  color-scheme: dark;
+  --bg: #060a11;
+  --line: #243141;
+  --cyan: #53deff;
+  --muted: #a6b3c6;
+  --mono: 12px/1.5 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+* { box-sizing: border-box }
+body { background: var(--bg); color: #f4f7fc; margin: 0; font: 16px/1.55 Arial, Helvetica, sans-serif }
+.wrap { width: min(87%, 1240px); margin-inline: auto }
+a { text-decoration: none; color: inherit }
+a, button, summary { transition: color .2s, background-color .2s, border-color .2s }
+a:hover, summary:hover, .context a, .panel a { color: var(--cyan) }
+:focus-visible, .upload:focus-within { outline: 2px solid var(--cyan); outline-offset: 4px }
+header { border-bottom: 1px solid var(--line); position: relative; z-index: 2 }
+nav, .brand, footer, .controls, .primary, .cards b, .github, nav summary { display: flex; align-items: center }
+nav { min-height: 80px; gap: clamp(18px,3vw,48px); font-size: 15px; color: #c1cada }
+.brand { margin-right: auto; font-size: 21px; font-weight: 700; letter-spacing: -.8px; color: white }
+.brand img { margin-right: 12px }
+.brand span { font-weight: 400; margin-left: .22em }
+.home .overview { color: white; position: relative }
+.home .overview:after { content: ''; position: absolute; bottom: -9px; left: 0; right: 0; height: 2px; background: var(--cyan) }
+summary { cursor: pointer }
+nav details { position: relative }
+nav summary { list-style: none; gap: 10px }
+nav summary::-webkit-details-marker { display: none }
+nav summary:after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg) }
+nav details div { position: absolute; top: 36px; left: -20px; width: 180px; border: 1px solid var(--line); background: #0b1420; padding: 6px; border-radius: 10px; box-shadow: 0 16px 28px #0007 }
+nav details a { display: block; padding: 10px 14px }
+nav details a:hover { background: #112332 }
+.github { gap: 14px; border: 1px solid #34414f; border-radius: 7px; padding: 8px 16px; color: white }
+.github span { font-size: 18px }
+.hero, .context canvas, .cards a { background: radial-gradient(ellipse at 78% 55%, #09224488, transparent 60%), linear-gradient(90deg,#658cb50b 1px,transparent 1px) center / 64px 64px, linear-gradient(#658cb50b 1px,transparent 1px) center / 64px 64px }
+.hero { position: relative; border-bottom: 1px solid var(--line); isolation: isolate }
+.intro { padding-block: clamp(66px,6vw,96px); pointer-events: none }
+.intro a { pointer-events: auto }
+.figure { position: absolute; inset: 0 0 0 32%; z-index: -1 }
+.figure canvas { width: 100%; height: 100%; mask-image: linear-gradient(90deg, transparent, black 28%) }
+.controls { position: absolute; bottom: 6%; right: max(9.55%, (100vw - 1240px)/2); gap: 8px }
+.controls output, .eyebrow, small, .panel h2 { font: var(--mono); letter-spacing: .12em; text-transform: uppercase }
+.controls output { color: #adbed3; margin-right: 12px }
+button { font: inherit; border: none; cursor: pointer }
+.controls button { background: #08111dde; border: 1px solid #364659; border-radius: 50%; width: 38px; height: 38px; color: white; font-size: 20px }
+.controls button:hover, .github:hover { color: var(--cyan); border-color: var(--cyan) }
+.eyebrow, small, h1 span, .cards b { color: var(--cyan) }
+.eyebrow { display: flex; gap: 14px; align-items: center; letter-spacing: .16em }
+.eyebrow:before { content: ''; width: 32px; height: 2px; background: var(--cyan) }
+h1,h2,h3 { line-height: 1.04; margin: 0; letter-spacing: -.05em; font-weight: 500 }
+h1 { font-size: clamp(60px,6.6vw,98px); margin: 24px 0; letter-spacing: -.063em }
+p { color: var(--muted) }
+.intro p, .context p { font-size: clamp(17px,1.4vw,20px); max-width: 24em; margin: 0 0 32px }
+.primary, form button { width: fit-content; padding: 14px 22px; font-weight: 600; color: #02131d; border-radius: 7px; background: var(--cyan); font-size: 15px; gap: 26px }
+.primary span { font-size: 21px; line-height: 1 }
+.primary:hover, form button:hover { background: #9aefff; color: #020e17 }
+#services, #projects { padding-block: 52px }
+h2 { font-size: 38px; margin-bottom: 26px }
+.cards { display: grid; gap: 24px; grid-template-columns: repeat(2, minmax(0,1fr)) }
+.cards a, .panel { border-radius: 14px; border: 1px solid var(--line); background-color: #0b111c; position: relative; padding: clamp(24px,2.5vw,40px) }
+.cards a:hover { border-color: #358bb4; background-color: #0c1726; color: white }
+.cards canvas { position: absolute; width: 44%; height: 85%; right: 2%; top: 7%; transition: transform .3s }
+.cards a:hover canvas { transform: translateY(-5px) }
+h3 { margin-top: 23px; font-size: clamp(30px,2.45vw,38px) }
+.cards p { width: 56%; min-height: 3.1em; margin: 12px 0 26px }
+.cards b { font-weight: 500; font-size: 15px }
+#projects { border-top: 1px solid var(--line) }
+.archive a { display: flex; padding: 19px 0; border-top: 1px solid var(--line); align-items: center; gap: 24px; font-size: 18px }
+.archive a:after { content: '→'; margin-left: auto }
+#projects summary { padding: 20px 0; color: var(--muted) }
+footer { justify-content: space-between; border-top: 1px solid var(--line); padding-block: 30px; color: var(--muted); font-size: 14px }
+.workspace { display: grid; grid-template-columns: 4fr 5fr; gap: 8%; padding-block: clamp(50px,6vw,110px); align-items: start; min-height: calc(100vh - 166px) }
+.workspace > * { min-width: 0; overflow-wrap: anywhere }
+.context h1 { font-size: clamp(50px,5vw,76px); margin: 36px 0 20px }
+.context a { font-size: 15px }
+.context canvas { width: 100%; height: clamp(220px,20vw,315px); mask-image: radial-gradient(ellipse,black 45%,transparent 74%) }
+.panel h2 { color: var(--cyan); line-height: 1.7; margin: 0 0 20px }
+.panel p { margin: 0 0 24px; font-size: 15px }
+.panel p:last-child { margin-bottom: 0 }
+.panel strong, #receipt { color: white }
+.panel #receipt { font-size: 20px }
+.panel [role=alert] { color: #ffb6a7 }
+form { display: grid; gap: 24px }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px }
+label { display: block; font-size: 15px; min-width: 0 }
+label span, .count { color: var(--muted); font-size: 13px }
+input, select, textarea { display: block; color: white; width: 100%; margin-top: 8px; background: #060c15; border: 1px solid #334153; font: 16px/1.4 Arial,sans-serif; border-radius: 7px; padding: 13px }
+textarea { resize: vertical }
+.count { float: right; font: var(--mono) }
+.trap { position: absolute; left: -10000px }
+form button { width: 100%; text-align: left }
+form button:after { content: '→'; font-size: 22px; line-height: 1; float: right }
+.upload { position: relative; text-align: center; padding: 36px 10px; background: #0b1b2c; border: 1px dashed #367296; border-radius: 9px }
+.upload:hover { border-color: var(--cyan) }
+.upload input { position: absolute; inset: 0; height: 100%; opacity: 0; margin: 0; cursor: pointer }
+.upload svg { display: block; margin: 0 auto 15px; color: var(--cyan) }
+.filename { color: var(--cyan); font-size: 16px }
+@media(max-width: 900px) {
+  .wrap { width: 91% }
+  nav { gap: 20px }
+  .overview { display: none }
+  .workspace { gap: 5% }
+  .cards { gap: 14px }
+  .cards p { font-size: 15px }
+  .figure { left: 40% }
+  .intro p { max-width: 45% }
+  .panel .pair { grid-template-columns: 1fr }
+}
+@media(max-width: 700px) {
+  nav { flex-wrap: wrap; padding: 16px 0; gap: 14px 22px; font-size: 14px }
+  nav .brand { width: 100%; font-size: 20px }
+  .github { position: absolute; right: 4.5%; top: 15px; padding: 5px 10px; gap: 6px }
+  nav details div { left: 0 }
+  nav .overview { display: block }
+  .home .overview:after { bottom: -5px }
+  .wrap { width: 89% }
+  .intro { padding: 44px 0 0 }
+  .intro p { max-width: 26em; margin-bottom: 22px }
+  h1 { font-size: clamp(42px,12.6vw,74px); margin: 17px 0 }
+  .hero { display: flex; flex-direction: column-reverse }
+  .figure { position: relative; inset: auto; height: clamp(235px,60vw,320px); margin-top: -12px }
+  .figure canvas { height: 77%; mask-image: none }
+  .controls { bottom: 12px; right: 5.5% }
+  .cards,.workspace { grid-template-columns: minmax(0,1fr); gap: 18px }
+  .context canvas { display: none }
+  .context h1 { font-size: 42px; margin: 20px 0 12px }
+  .context p { margin-bottom: 8px }
+  .workspace, #services, #projects { padding-block: 34px }
+  h2 { font-size: 32px; margin-bottom: 20px }
+  .panel { padding: 20px }
+  .archive a { font-size: 16px; gap: 14px }
+}
+@media(max-width: 389px) { nav .overview { display: none } nav .brand { font-size: 17px } .brand img { width: 28px; margin-right: 6px } .github { font-size: 13px; padding: 4px 7px } }
+.cards b:after { content: '→'; margin-left: 10px; font-size: 19px }
+.github span, .archive a:after, .cards b:after { transform: rotate(-45deg) }
+@media(min-width: 701px) and (max-width: 1100px) {
+  .figure canvas { height: 86% }
+  .controls { bottom: 4% }
+}
+@media(prefers-reduced-motion: reduce) {
+  .cards a:hover canvas { transform: none }
+}
+@media(max-width: 420px) {
+  .cards canvas { width: 36%; height: 64%; top: 18% }
+  .cards p { width: 62% }
+}

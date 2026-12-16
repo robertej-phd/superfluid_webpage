@@ -1,25 +1,37 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ self.heading() }}</title>
-<style>
-  * { box-sizing: border-box }
-  body { margin: auto; padding: 2rem 5%; max-width: 52rem; color: #183449; background: #f3f7f8; font: 1rem/1.55 system-ui, sans-serif }
-  nav { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-bottom: 3rem }
-  a { color: #00685e; text-underline-offset: .25em }
-  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.15; margin-bottom: 1rem }
-  form { padding: clamp(1rem, 4vw, 2rem); background: white; border: 1px solid #d9e4e8; border-radius: .7rem; margin-top: 2rem }
-  label { display: block; font-weight: 600; margin-bottom: 1.25rem }
-  input, textarea, select, button { display: block; width: 100%; font: inherit; padding: .65rem; border: 1px solid #8099a4; border-radius: .3rem; margin-top: .35rem }
-  button { background: #00685e; color: white; border: none; cursor: pointer; font-weight: 600 }
-  [role=alert] { color: #9c2f14 }
-  .trap { position: absolute; left: -10000px }
-</style>
-<nav><a href="/">Portfolio</a><a href="/consulting">Consulting</a><a href="/printing">3D printing</a></nav>
-<main>
-  <h1>{% block heading %}{% endblock %}</h1>
-  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  {% block content %}{% endblock %}
+<link rel="icon" href="/symbol.svg">
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/flow.js"></script>
+<title>{{ self.heading() }} · Superfluid Systems</title>
+</head>
+<body>
+<header><nav class="wrap">
+  <a class="brand" href="/"><img src="/symbol.svg" width="38" height="34" alt="">Superfluid <span>Systems</span></a>
+  <a class="overview" href="/">Overview</a>
+  <details><summary>Services</summary><div>
+    <a href="/consulting">Consulting</a>
+    <a href="/printing">3D printing</a>
+  </div></details>
+  <a href="/#projects">Projects</a>
+  <a class="github" href="https://github.com/robertej-phd">GitHub <span aria-hidden="true">→</span></a>
+</nav></header>
+
+<main class="workspace wrap">
+  <div class="context">
+    <a href="/#services">← All services</a>
+    <h1>{% block heading %}{% endblock %}<span>.</span></h1>
+    {% block intro %}{% endblock %}
+    <canvas data-plot="{% block plot %}terrain{% endblock %}" aria-hidden="true"></canvas>
+  </div>
+  <section class="panel">
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </section>
 </main>
+<footer class="wrap"><a href="/">Superfluid Systems</a><a href="#top">Back to top ↑</a></footer>
+</body>
 </html>

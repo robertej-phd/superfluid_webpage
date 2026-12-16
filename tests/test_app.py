@@ -211,3 +211,21 @@ def test_engine_timeout(closed_uploads):
     with TestClient(create_app(engine=SlowEngine())) as client:
         data = {"material": "PLA", "quantity": "1"}
         assert client.post("/printing", files=MODEL, data=data).status_code == 504
+
+
+def test_service_navigation():
+    with TestClient(create_app(), base_url="https://hyperfluid.systems") as client:
+        for path in ("/studio.css", "/symbol.svg", "/flow.js"):
+            assert client.get(path).status_code == 200
+        assert "/agents.json" in client.get("/llms.txt").text
+        manifest = client.get("/agents.json").json()
+        assert [page["url"] for page in manifest["pages"]] == ["/consulting", "/printing"]
+        script = client.get("/navigation.js")
+        assert "open_service" in script.text and "no-store" in script.headers["cache-control"]
+        assert not client.get("https://superfluid.systems/navigation.js").content
+        assert client.get("https://superfluid.systems/agents.json").status_code == 404
+
+    with TestClient(create_app(Settings(enable_agents=False)), base_url="https://hyperfluid.systems") as client:
+        assert client.get("/agents.json").status_code == 404
+        assert not client.get("/navigation.js").content
+        assert "/agents.json" not in client.get("/llms.txt").text

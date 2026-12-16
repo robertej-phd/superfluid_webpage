@@ -1,153 +1,88 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-    <title>Projects and services</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300&display=swap');
-
-        body {
-            font-family: 'Roboto', sans-serif;
-            margin: 0;
-            padding: 0;
-            background-color: #f9f9f9;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            color: #333;
-        }
-
-        h1 {
-            font-weight: 300;
-            text-align: center;
-            color: #4a4a4a;
-        }
-
-        /* Container for the buttons */
-        #button-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 10px;
-        }
-
-        /* Style for all buttons */
-        #button-container a {
-            display: inline-block;
-            text-align: center; /* Center the text on every button */
-            color: #f9f9f9;
-            background-color: #333;
-            padding: 10px 20px;
-            margin: 10px 0;
-            text-decoration: none;
-            border-radius: 3px;
-            transition: background-color 0.3s ease;
-            /* Width will be set via JavaScript */
-        }
-
-        /* Hover state for buttons */
-        #button-container a:hover {
-            background-color: #4a4a4a;
-        }
-
-        /* Style for buttons that are "in progress" */
-        #button-container a.in-progress {
-            background-color: #CC5500; /* Burnt orange */
-        }
-
-        /* Optional: Maintain hover contrast for in-progress buttons */
-        #button-container a.in-progress:hover {
-            background-color: #b04a00;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/symbol.svg">
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/flow.js"></script>
+<script defer src="/navigation.js"></script>
+<title>Superfluid Systems — Research &amp; engineering</title>
 </head>
+<body class="home">
+<header><nav class="wrap">
+  <a class="brand" href="/"><img src="/symbol.svg" width="38" height="34" alt="">Superfluid <span>Systems</span></a>
+  <a class="overview" href="/">Overview</a>
+  <details><summary>Services</summary><div>
+    <a href="/consulting">Consulting</a>
+    <a href="/printing">3D printing</a>
+  </div></details>
+  <a href="/#projects">Projects</a>
+  <a class="github" href="https://github.com/robertej-phd">GitHub <span aria-hidden="true">→</span></a>
+</nav></header>
 
-<!-- 
-Thesis = plot
-YT = featured video
-tchai = radio
-hobby projects = chairs
-OPL = graph
-PHDED = plot
--->
-<body>
-    <nav><a href="/consulting">Consulting</a> · <a href="/printing">3D printing</a></nav>
-    <h1>Compendium of Assorted Efforts, at Varying States of Completion</h1>
-    <div id="button-container">
-        <!-- Top button: always remains at the top; assume it's a complete project -->
-        <a href="https://phded.superfluid.systems" class="complete">Basic Analysis of Deadlift Every Day</a>
-        <!-- Other buttons that will be randomized -->
-        <a href="knowledge-graphs/knowledge-graphs.html" class="complete">Basic Knowledge Graphs</a>
-        <a href="https://dots.superfluid.systems" class="complete">DOTS Calculator for Strength Comparisons</a>
-        <a href="thesis/thesis_doc.html" target="_blank" class="complete">Quark Distributions in Protons (Paper)</a>
-        <a href="https://www.youtube.com/@Super_Fluid" target="_blank" class="in-progress">Videos</a>
-        <a href="thesis/thesis_doc.html" target="_blank" class="in-progress">Quark Distributions in Protons (Presentation)</a>
-        <a href="https://github.com/robertej-phd" target="_blank" class="complete">GitHub</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Staturstics</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Tchai</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Basics of Lockpicking</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Single Layer Perceptron</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Acidity Calculator</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Leverage Calculator</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Velocity DVDT Calculator</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Polynomial Z 5D Plotter</a>
-        <a href="template/template.html" target="_blank" class="in-progress">AIce Cream</a>
-        <a href="template/template.html" target="_blank" class="in-progress">MIT Hobby Shop Projects</a>
-        <a href="template/template.html" target="_blank" class="in-progress">Open PowerLifting Visualized</a>
-
+<main>
+  <section class="hero">
+    <div class="figure">
+      <canvas data-plot="flow" aria-hidden="true"></canvas>
+      <div class="controls">
+        <output>Fig. 01 / Flow field</output>
+        <button value="-1" aria-label="Previous figure">←</button>
+        <button value="1" aria-label="Next figure">→</button>
+      </div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const container = document.getElementById('button-container');
-            // Get all buttons as an array
-            const buttons = Array.from(container.getElementsByTagName('a'));
-
-            // --- 1. Set uniform width for all buttons ---
-            let maxWidth = 0;
-            // First, reset each button's width to auto so we can measure natural width.
-            buttons.forEach(btn => {
-                btn.style.width = 'auto';
-                const btnWidth = btn.offsetWidth;
-                if (btnWidth > maxWidth) {
-                    maxWidth = btnWidth;
-                }
-            });
-            // Add some extra padding (e.g., 20px)
-            maxWidth += 20;
-            // Now, assign this width to each button.
-            buttons.forEach(btn => {
-                btn.style.width = maxWidth + 'px';
-            });
-
-            // --- 2. Randomize the order of buttons except the first ---
-            if (buttons.length > 1) {
-                // Keep the first button fixed.
-                const firstButton = buttons[0];
-                const secondButton = buttons[1];
-                const thirdButton = buttons[2];
-
-                // Slice off the rest of the buttons.
-                const restButtons = buttons.slice(3);
-
-                // Shuffle restButtons using the Fisher-Yates algorithm.
-                for (let i = restButtons.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [restButtons[i], restButtons[j]] = [restButtons[j], restButtons[i]];
-                }
-
-                // Clear the container and reattach the fixed first button,
-                // then append the shuffled buttons.
-                container.innerHTML = '';
-                container.appendChild(firstButton)
-                container.appendChild(secondButton);
-                container.appendChild(thirdButton);
-                ;
-                restButtons.forEach(btn => container.appendChild(btn));
-            }
-        });
-    </script>
+    <div class="wrap intro">
+      <div class="eyebrow">Applied science studio</div>
+      <h1>Research &amp;<br>Engineering<span>.</span></h1>
+      <p>Computational modeling, data analysis, and precision 3D printing for research and industry.</p>
+      <a class="primary" href="#services">Explore services <span aria-hidden="true">↓</span></a>
+    </div>
+  </section>
+  <section id="services" class="wrap">
+    <h2>Services</h2>
+    <div class="cards">
+      <a href="/consulting">
+        <canvas data-plot="terrain" aria-hidden="true"></canvas>
+        <small>01 / Analysis</small>
+        <h3>Consulting</h3>
+        <p>Discuss a modeling, forecasting, or data science project.</p>
+        <b>Start an inquiry</b>
+      </a>
+      <a href="/printing">
+        <canvas data-plot="layers" aria-hidden="true"></canvas>
+        <small>02 / Fabrication</small>
+        <h3>3D printing</h3>
+        <p>Explore materials and pricing for your STL model.</p>
+        <b>Check pricing</b>
+      </a>
+    </div>
+  </section>
+  <section id="projects" class="wrap">
+    <h2>Project archive</h2>
+    <div class="archive">
+      <a href="https://phded.superfluid.systems"><small>01</small>Basic Analysis of Deadlift Every Day</a>
+      <a href="knowledge-graphs/knowledge-graphs.html"><small>02</small>Basic Knowledge Graphs</a>
+      <a href="https://dots.superfluid.systems"><small>03</small>DOTS Calculator for Strength Comparisons</a>
+      <a href="thesis/thesis_doc.html"><small>04</small>Quark Distributions in Protons (Paper)</a>
+      <a href="https://www.youtube.com/@Super_Fluid"><small>05</small>Videos</a>
+      <a href="thesis/thesis_doc.html"><small>06</small>Quark Distributions in Protons (Presentation)</a>
+      <a href="https://github.com/robertej-phd"><small>07</small>GitHub</a>
+    </div>
+    <details><summary>In development (11)</summary><div class="archive">
+      <a href="template/template.html"><small>08</small>Staturstics</a>
+      <a href="template/template.html"><small>09</small>Tchai</a>
+      <a href="template/template.html"><small>10</small>Basics of Lockpicking</a>
+      <a href="template/template.html"><small>11</small>Single Layer Perceptron</a>
+      <a href="template/template.html"><small>12</small>Acidity Calculator</a>
+      <a href="template/template.html"><small>13</small>Leverage Calculator</a>
+      <a href="template/template.html"><small>14</small>Velocity DVDT Calculator</a>
+      <a href="template/template.html"><small>15</small>Polynomial Z 5D Plotter</a>
+      <a href="template/template.html"><small>16</small>AIce Cream</a>
+      <a href="template/template.html"><small>17</small>MIT Hobby Shop Projects</a>
+      <a href="template/template.html"><small>18</small>Open PowerLifting Visualized</a>
+    </div></details>
+  </section>
+</main>
+<footer class="wrap"><a href="/">Superfluid Systems</a><a href="#top">Back to top ↑</a></footer>
 </body>
 </html>
