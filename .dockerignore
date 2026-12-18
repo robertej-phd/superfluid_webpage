@@ -1,6 +1,7 @@
 *
 !pyproject.toml
 !uv.lock
+!registry/server.json
 !app/
 !portfolio/
 **/__pycache__

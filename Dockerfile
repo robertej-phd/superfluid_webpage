@@ -8,6 +8,7 @@ FROM python:3.12-slim
 WORKDIR /srv
 ENV PATH="/srv/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 APP_ENV=production PORT=10000
 COPY --from=builder /srv/.venv .venv
+COPY registry/server.json registry/server.json
 COPY app app
 COPY portfolio portfolio
 USER 10001:10001

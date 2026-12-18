@@ -10,3 +10,7 @@ __pycache__/
 uploads/
 private/
 .aws/
+
+# Local publisher credentials and research data
+.mcpregistry*
+trials.csv

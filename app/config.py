@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     mail_to: EmailStr | None = None
     enable_llms: bool = True
     enable_agents: bool = True
+    enable_mcp: bool = True
 
     @property
     def development(self) -> bool:
