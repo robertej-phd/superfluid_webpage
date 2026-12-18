@@ -3,4 +3,12 @@
 {% block content %}
 <p>Browse the <a href="/">portfolio</a> or check <a href="/printing">3D printing availability</a>.</p>
 <p>For <a href="/consulting">consulting inquiries</a>, collect a name, email, optional organization and project description. Confirm with the user before submitting a form or uploading any file. An inquiry is not an order.</p>
+{% if mcp_base %}
+<h2>3D printing via MCP</h2>
+<p>Connect a Streamable HTTP client to <code>{{ mcp_base }}/mcp</code>. No login is needed.
+Read the <a href="/mcp/server-card">server card</a> or <a href="/.well-known/ai-catalog.json">catalog</a>.</p>
+<p>Call <code>get_printing_requirements</code> for supported inputs. For a demo price, call
+<code>estimate_print_cost</code> with the STL size in bytes, material and quantity.
+This uses the same file-size calculation as the web form. No files, personal details or orders are accepted via MCP.</p>
+{% endif %}
 {% endblock %}

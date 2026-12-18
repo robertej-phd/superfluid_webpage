@@ -1,0 +1,15 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.robertej-phd/hyperfluid",
+  "title": "Hyperfluid Systems",
+  "description": "Read 3D printing requirements and estimate demo prices from STL size, material and quantity.",
+  "repository": {
+    "url": "https://github.com/robertej-phd/superfluid_webpage",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "websiteUrl": "https://hyperfluid.systems/agents",
+  "remotes": [
+    { "type": "streamable-http", "url": "https://hyperfluid.systems/mcp" }
+  ]
+}

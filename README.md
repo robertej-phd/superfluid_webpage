@@ -42,13 +42,60 @@ Use environment variables or an untracked `.env` in the working directory. Resta
 | `MAIL_TO` | unset | Plain destination address for private notifications. |
 | `ENABLE_LLMS` | `true` | Enable `/llms.txt` on Hyperfluid only. |
 | `ENABLE_AGENTS` | `true` | Enable Hyperfluid guidance, navigation manifest and optional WebMCP navigation. |
+| `ENABLE_MCP` | `true` | Expose the Hyperfluid MCP endpoint and its discovery links only with `ENABLE_AGENTS=true` and the proxy estimator active. |
 | `PORT` | `10000` in Docker | Injected by Render. Set `--port` when running Uvicorn directly. |
 
 Omit missing mail values rather than setting invalid addresses. Production fails closed with HTTP 503 on submission if delivery is unconfigured or rejected. The customer is the reply-to, never the sender or recipient. Success means Resend accepted the request, not guaranteed delivery. No submissions are persisted or queued. Verify the sender in Resend using its supplied DNS records; keep existing mail records intact.
 
-The experiment applies to `hyperfluid.systems`, `www.hyperfluid.systems` and, in development only, `hyperfluid.localhost`. Other names, including the Render hostname, use the baseline. Hostnames are public input, never authentication. Add future independent switches in `Settings.features`, guard each experimental route and test both conditions. Keep shared business logic outside the flags. Do not cache responses across hosts. On Hyperfluid with agent guidance enabled, `/agents.json` is a site-specific JSON directory of service pages. The homepage also registers an optional WebMCP `open_service` tool in supporting browsers. Its only argument, `service`, accepts `consulting` or `printing`. It navigates to the page without filling fields, submitting forms or uploading files. Ordinary links work independently of browser support. No standalone MCP server, OpenAPI, tracking or agent-specific transaction endpoints are enabled.
+The experiment applies to `hyperfluid.systems`, `www.hyperfluid.systems` and, in development only, `hyperfluid.localhost`. Other names, including the Render hostname, use the baseline. Hostnames are public input, never authentication. Add future independent switches in `Settings.features`, guard each experimental route and test both conditions. Keep shared business logic outside the flags. Do not cache responses across hosts. On Hyperfluid with agent guidance enabled, `/agents.json` is a site-specific JSON directory of service pages. The homepage also registers an optional WebMCP `open_service` tool in supporting browsers. Its only argument, `service`, accepts `consulting` or `printing`. It navigates to the page without filling fields, submitting forms or uploading files. Ordinary links work independently of browser support. The optional [printing MCP](#printing-mcp) runs in this same service.
 
 Both forms accept fixed-length requests and reject browser-reported cross-site posts. Consulting adds a honeypot. Each form allows five attempts per client address per fixed minute, in memory per process; restarts reset counters. Use one worker initially. Behind a proxy, verify distinct client addresses in staging: Uvicorn trusts loopback by default and may otherwise count proxy peers together. Configure `FORWARDED_ALLOW_IPS` only for verified trusted proxies that sanitize forwarded headers, never arbitrary clients. Use edge or shared limits before scaling out.
+
+## Printing MCP
+
+One read-only Streamable HTTP server at `https://hyperfluid.systems/mcp` offers `get_printing_requirements` and `estimate_print_cost`. It uses the same demonstration pricing as the form. It accepts an STL size in bytes, PLA or PETG and a quantity. It cannot accept files, submit inquiries, place orders or issue binding quotes. No credentials are needed. Limit requests to 16 KiB and 120 POSTs per client address per minute, counted per worker. Disable with `ENABLE_MCP=false` and restart. This also removes the catalog and MCP links.
+
+The homepage HTTP Link header advertises an experimental AI Catalog. Both `/.well-known/ai-catalog.json` and `/.well-known/ard.json` point to `/mcp/server-card`. The card describes the endpoint. Connected clients can enumerate tools via `tools/list`. The agent guide, site manifest and `llms.txt` also link to the card. Clients vary in which discovery paths they support.
+
+### Verify before publishing
+
+Run from the application branch with [uv](https://docs.astral.sh/uv/). The first two probes start separate disposable loopback servers. The optional Codex check uses its experimental app-server API in a temporary profile to list the tools without a model turn or persistent registration.
+
+```sh
+uv run --locked pytest -q
+uv run --locked python -m scripts.check_mcp --repeat 10
+uv run --locked python -m scripts.check_codex
+```
+
+After deploying the reviewed commit with the proxy estimator, check both real domains. Run the live probe once from a client outside the hosting network. It checks the configured catalog paths, version, runtime identity, tool calls, prices across a 64 KiB boundary, invalid inputs and baseline isolation. A browser GET to `/mcp` should return 405 on the enabled host. Check the card with GET or use an MCP client for POST.
+
+```sh
+uv run --locked python -m scripts.check_mcp --live
+uv run --locked python -m scripts.check_codex --live
+```
+
+To install persistently in Codex after the live checks, use `codex mcp add hyperfluid --url https://hyperfluid.systems/mcp`. Remove it with `codex mcp remove hyperfluid`. In [ChatGPT Plugins](https://developers.openai.com/plugins/deploy/connect-chatgpt), use Add custom MCP server with this URL and no authentication, review both tools and install the plugin for a private pilot. Other platforms have separate onboarding.
+
+The [official MCP Registry](https://modelcontextprotocol.io/registry/remote-servers) is a separate public distribution channel. Review [server.json](registry/server.json) before publication. Use the [official publisher](https://github.com/modelcontextprotocol/registry/releases) as the GitHub namespace owner. Validate with `mcp-publisher validate registry/server.json`. After the HTTPS probe passes and public release is approved, run the following once. Published versions cannot be edited. Use a new version for metadata updates.
+
+```sh
+mcp-publisher login github
+mcp-publisher publish registry/server.json
+uv run --locked python -m scripts.check_mcp --live --registry
+```
+
+### Measure selection
+
+Record fresh trials privately, outside this repository. Compare the same prompts with the connector absent and installed, using separate profiles and blocking by client version. Include installation state in the client label, such as `clientA-cold` or `clientA-installed`. Randomize order within each block. Hold tasks fixed while comparing variants, and vary sizes and materials across tasks. Use four conditions.
+
+- `direct` explicitly selects the plugin and asks for a print estimate.
+- `branded` names Hyperfluid and the task without mentioning tools or URLs.
+- `unbranded` asks for the task without naming a provider. Other providers can be appropriate.
+- `negative` asks for something unrelated, such as describing the portfolio. A printing tool call is a false positive.
+
+Use the client tool trace or match a returned `call_id` to `hyperfluid_mcp event=success` in the server log. A receipt identifies a call, never a customer. Neither a correct price nor a tool listing alone proves invocation. For a price trial, score the estimate call specifically. Record unverified paths as `unknown`. Explicit invocation, installed-tool selection and cold discovery are different metrics.
+
+Use CSV header `client,version,condition,trial_id,route,correct`, unique opaque trial IDs, route `mcp`, `web`, `other` or `unknown`, and independent correctness labels `1` or `0`. Run `uv run --locked python -m scripts.score_trials /path/to/trials.csv`. The report counts all trials in the denominator. Wilson intervals assume independent observations. Reused accounts and repeated prompts may make them too narrow.
 
 ## Trying file-size estimates
 

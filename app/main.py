@@ -7,6 +7,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
+from starlette.routing import Route
+
+from .printing_mcp import CARD_TYPE, CATALOG_TYPE, PrintingMCP, catalog, server_card
 
 from .config import Settings
 from .inquiries import Inquiry, notify
@@ -17,7 +20,8 @@ templates = Jinja2Templates(directory=ROOT / "app/templates")
 
 
 class FormLimit:
-    def __init__(self):
+    def __init__(self, limit=5):
+        self.limit = limit
         self.reset = monotonic() + 60
         self.counts: dict[str, int] = {}
 
@@ -26,7 +30,7 @@ class FormLimit:
             self.counts.clear()
             self.reset = monotonic() + 60
         address = request.client.host if request.client else "unknown"
-        if self.counts.get(address, 0) >= 5 or len(self.counts) >= 1000:
+        if self.counts.get(address, 0) >= self.limit or len(self.counts) >= 1000:
             raise HTTPException(429, "Please try again in a minute.", headers={"Retry-After": "60"})
         self.counts[address] = self.counts.get(address, 0) + 1
         length = request.headers.get("content-length", "")
@@ -40,7 +44,6 @@ class FormLimit:
 
 def create_app(settings: Settings | None = None, engine: QuoteEngine | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(openapi_url=None)
     inquiries = FormLimit()
     uploads = FormLimit()
     slots = asyncio.Semaphore(2)
@@ -52,6 +55,21 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
     preview = isinstance(engine, PreviewEngine)
     if preview and not settings.development:
         raise ValueError("Preview engine requires development mode")
+
+    mcp = PrintingMCP(settings, engine, FormLimit(limit=120))
+    app = FastAPI(openapi_url=None, lifespan=mcp.lifespan)
+    app.router.routes.append(Route("/mcp", mcp, methods=["GET", "POST", "DELETE"]))
+
+    @app.get("/mcp/server-card")
+    async def card(request: Request):
+        return JSONResponse(server_card(mcp.base(request)), media_type=CARD_TYPE,
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/.well-known/ai-catalog.json")
+    @app.get("/.well-known/ard.json")
+    async def discovery(request: Request):
+        return JSONResponse(catalog(mcp.base(request)), media_type=CATALOG_TYPE,
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/healthz")
     async def health():
@@ -118,6 +136,8 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
         text = "# Hyperfluid Systems\n\n- [Portfolio](/)\n- [Consulting](/consulting)\n- [3D printing](/printing)\n"
         if "agents" in features:
             text += "- [Agent guidance](/agents)\n- [Navigation manifest](/agents.json)\n"
+        if mcp.available(request):
+            text += "- [3D printing MCP server card](/mcp/server-card) — read-only demo estimates via /mcp.\n"
         return PlainTextResponse(text, headers={"Cache-Control": "no-store"})
 
     @app.get("/agents.json")
@@ -126,6 +146,7 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
             raise HTTPException(404)
         return JSONResponse({
             "guidance": "/agents",
+            **({"mcp": {"card": "/mcp/server-card", "endpoint": "/mcp"}} if mcp.available(request) else {}),
             "pages": [
                 {"title": "Consulting inquiry", "url": "/consulting"},
                 {"title": "3D printing availability and quotes", "url": "/printing"},
@@ -144,7 +165,20 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
     async def agents(request: Request):
         if "agents" not in settings.features(request.url.hostname):
             raise HTTPException(404)
-        return templates.TemplateResponse(request, "agents.html", headers={"Cache-Control": "no-store"})
+        return templates.TemplateResponse(
+            request, "agents.html", {"mcp_base": mcp.base(request) if mcp.available(request) else None},
+            headers={"Cache-Control": "no-store"},
+        )
 
-    app.mount("/", StaticFiles(directory=ROOT / "portfolio", html=True))
+    class Portfolio(StaticFiles):
+        async def get_response(self, path, scope):
+            response = await super().get_response(path, scope)
+            if scope["path"] in {"/", "/index.html"} and mcp.available(Request(scope)):
+                response.headers["Link"] = (
+                    '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", '
+                    '</agents>; rel="help"'
+                )
+            return response
+
+    app.mount("/", Portfolio(directory=ROOT / "portfolio", html=True))
     return app
