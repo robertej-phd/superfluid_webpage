@@ -39,7 +39,12 @@
             </div>
           </div>
           <p class="dims" id="dims"></p>
-          <button id="reset-geometry" type="button">Reset geometry</button>
+          <div class="geometry-actions">
+            <button id="reset-geometry" type="button">Reset geometry</button>
+            <button id="download-stl" type="button" aria-describedby="export-note">Download STL</button>
+          </div>
+          <p id="export-note" class="hint export-note">Solid, unmarked prism at the displayed dimensions (mm), base on the print bed.</p>
+          <p id="export-status" class="hint" role="status"></p>
           <label for="variant">Table and throw</label>
           <select id="variant"></select>
         </div>

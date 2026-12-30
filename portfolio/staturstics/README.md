@@ -38,6 +38,22 @@ Run the geometry and statistics unit checks with Node 22+:
 node --experimental-default-type=module portfolio/staturstics/tools/test-geometry.mjs
 ```
 
+## Export a printable die
+
+Select the desired experiment, ratios, and triangle width (size in mm), then
+click **Download STL**. It produces a binary STL of the exact simulated
+triangular prism with millimetre coordinates, the rectangular base at z=0,
+and outward-facing triangles. Export works without waiting for the physics
+engine. The mesh is an unmarked solid: no engraving, chamfers or rounded
+edges are added. The simulation assumes uniform density; use solid infill
+when testing a print against simulated odds, and remember that print
+anisotropy, edge rounding, and table conditions can change the results.
+
+Check the STL mesh, solid volume, dimensions, and face orientation:
+```sh
+node --experimental-default-type=module portfolio/staturstics/tools/test-stl.mjs
+```
+
 ## Original fair-d5 study
 
 - **Roll:** pick the length-to-side ratio L/s, a table and throw preset (or

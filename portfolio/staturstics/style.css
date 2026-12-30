@@ -148,3 +148,11 @@ footer { color: var(--muted); font-size: 13px; padding-bottom: 30px; }
  .prob-face,.prob-number { font-size:12px; }
  .candidate {font-size:12px;}
 }
+
+.geometry-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:4px 0; }
+.geometry-actions #reset-geometry { margin:0; }
+#download-stl { padding:6px 10px; font-size:13px; background:#343d45; color:white; border-color:#343d45; }
+#download-stl:hover { background:#4a5861; }
+.export-note { margin:4px 0 10px; line-height:1.4; }
+#export-status { margin:0 0 6px; }
+#export-status:empty { display:none; }

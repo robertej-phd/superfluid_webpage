@@ -239,7 +239,7 @@ def test_staturstics(client, host):
     assert page.status_code == 200
     assert "Staturstics" in page.text and 'src="app.js"' in page.text
     assert all(f'id="{control}"' in page.text for control in
-               ("mode", "aspect-range", "height-range", "binomial-results", "grid-run"))
+               ("mode", "aspect-range", "height-range", "binomial-results", "grid-run", "download-stl", "export-note", "export-status"))
     assert "1 : 4 : 6 : 4 : 1" in page.text
     assert 'id="face-chart" class="chart" hidden' in page.text
     redirect = client.get(url + "/statistics/")

@@ -128,6 +128,56 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const norm = (a) => Math.sqrt(dot(a, a));
 
+// Vertex ordering matches shapeGeometry; shared by the STL and preview.
+export const PRISM_FACES = Object.freeze([
+  [0, 1, 2], [5, 4, 3], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5],
+].map(Object.freeze));
+
+/** Export the exact simulation geometry as a binary STL.
+ * STL is unitless, so coordinates are in millimetres (the slicer convention).
+ * Translate the rectangular base onto z=0 for printing. No geometry scaling,
+ * chamfering, or engraving beyond the metre-to-mm unit conversion.
+ */
+export function exportPrismSTL(aspect, params) {
+  const height = params.height_ratio ?? EQUILATERAL_HEIGHT;
+  if (![aspect, params.side_mm, height].every(n => Number.isFinite(n) && n > 0)) {
+    throw new RangeError('Prism dimensions must be positive finite numbers.');
+  }
+  const { verts, normals } = shapeGeometry(aspect, params);
+  const zmin = Math.min(...verts.map(v => v[2]));
+  const vertices = verts.map(([x,y,z]) => [x*1000, y*1000, Math.abs(z-zmin)<1e-12 ? 0 : (z-zmin)*1000]);
+  const triangles = [];
+  PRISM_FACES.forEach((face,i) => {
+    for (let j=1; j<face.length-1; j++) {
+      let [a,b,c] = [vertices[face[0]], vertices[face[j]], vertices[face[j+1]]];
+      let n = cross(sub(b,a),sub(c,a));
+      if (dot(n,normals[i]) < 0) {
+        [b,c] = [c,b];
+        n = n.map(x => -x);
+      }
+      const area2 = norm(n);
+      if (!(area2 > 0)) throw new Error('Degenerate STL triangle.');
+      triangles.push({normal:n.map(x => x/area2),vertices:[a,b,c]});
+    }
+  });
+  const bytes = new Uint8Array(84 + 50 * triangles.length);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('Staturstics - solid triangular prism; coordinates in mm'), 0);
+  view.setUint32(80, triangles.length, true);
+  triangles.forEach((t,i) => {
+    const offset = 84 + 50*i;
+    [...t.normal,...t.vertices.flat()].forEach((n,j) => view.setFloat32(offset+4*j,n,true));
+    view.setUint16(offset+48,0,true);
+  });
+  return bytes;
+}
+
+export function prismSTLFilename(aspect, params) {
+  const h = params.height_ratio ?? EQUILATERAL_HEIGHT;
+  const w = Number(params.side_mm.toFixed(3));
+  return `Staturstics-w${w}mm-Lw${aspect.toFixed(3)}-hw${h.toFixed(3)}.stl`;
+}
+
 /** Fraction of the sphere each face subtends from the centroid. */
 export function solidAngleFractions(verts, normals) {
   return normals.map((n) => {

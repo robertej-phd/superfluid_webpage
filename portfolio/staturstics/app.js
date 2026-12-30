@@ -2,6 +2,7 @@ import {
   DEFAULT_PARAMS, SENS_VARIANTS, FACE_LABELS, shapeGeometry, solidAngleEnd,
   summarize, fitCrossing, geomspace, solidAngleFractions, EQUILATERAL_HEIGHT,
   BINOMIAL_ORDER, BINOMIAL_LABELS, BINOMIAL_TARGET, binomialFit,
+  PRISM_FACES, exportPrismSTL, prismSTLFilename,
 } from './sim-core.js';
 
 // ==========================================================================
@@ -242,12 +243,32 @@ function setHeight(value) {
   refreshGeometry();
 }
 
+function downloadSTL() {
+  try {
+    const params = geometryParams();
+    const data = exportPrismSTL(state.aspect, params);
+    const url = URL.createObjectURL(new Blob([data], { type: 'model/stl' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = prismSTLFilename(state.aspect, params);
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    $('export-status').textContent = 'STL generated at the displayed dimensions.';
+  } catch (error) {
+    $('export-status').textContent = 'STL could not be generated: ' + error.message;
+  }
+}
+
 function resetGeometry() {
   if (isBinomial()) { state.height = 0.460; setAspect(0.730); }
   else setAspect(0.624);
 }
 
 function refreshGeometry() {
+  $('export-status').textContent = '';
   $('aspect').value = state.aspect.toFixed(3);
   $('aspect-range').value = state.aspect;
   $('height').value = state.height.toFixed(3);
@@ -318,6 +339,7 @@ function initControls() {
   $('height-range').addEventListener('input', e => setHeight(Number(e.target.value)));
   $('height').addEventListener('change', e => setHeight(Number(e.target.value)));
   $('reset-geometry').addEventListener('click', resetGeometry);
+  $('download-stl').addEventListener('click', downloadSTL);
   $('grid-run').addEventListener('click', runGrid);
   $('run').addEventListener('click', runSingle);
   $('stop').addEventListener('click', stopRun);
@@ -828,7 +850,7 @@ async function runSensitivity() {
 // 3D drawing (die preview and roll replay)
 // ==========================================================================
 
-const FACES = [[0, 1, 2], [5, 4, 3], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]];
+const FACES = PRISM_FACES;
 
 function camera(target, dist, azDeg, elDeg, w, h, fov = 0.9) {
   const az = (azDeg * Math.PI) / 180, elv = (elDeg * Math.PI) / 180;
