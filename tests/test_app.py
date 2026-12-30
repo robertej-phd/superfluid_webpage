@@ -229,3 +229,23 @@ def test_service_navigation():
         assert client.get("/agents.json").status_code == 404
         assert not client.get("/navigation.js").content
         assert "/agents.json" not in client.get("/llms.txt").text
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_staturstics(client, host):
+    url = f"https://{host}"
+    assert 'href="/staturstics/"' in client.get(url + "/").text
+    page = client.get(url + "/staturstics/")
+    assert page.status_code == 200
+    assert "Staturstics" in page.text and 'src="app.js"' in page.text
+    redirect = client.get(url + "/statistics/")
+    assert redirect.status_code == 200 and "../staturstics/" in redirect.text
+    for path in ("style.css", "app.js", "worker.js", "sim-core.js",
+                 "data/crossings.json", "data/sweep_results.csv",
+                 "data/sensitivity_aspect0.62.csv", "vendor/mujoco/mujoco.js"):
+        assert client.get(url + "/staturstics/" + path).status_code == 200
+    wasm = client.get(url + "/staturstics/vendor/mujoco/mujoco.wasm",
+                      headers={"Range": "bytes=0-3"})
+    assert wasm.status_code == 206
+    assert wasm.headers["content-type"].split(";")[0] == "application/wasm"
+    assert wasm.content == b"\x00asm"

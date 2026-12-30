@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staturstics: prism dice simulator</title>
+  <meta name="description" content="Roll a triangular-prism die thousands of times in a rigid-body physics simulation, right in your browser, and see how its shape sets the odds of each face.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../">← back</a>
+    <h1>Staturstics</h1>
+    <p class="lede">How long does a triangular-prism die have to be before all five faces come up equally often?
+      Shape a die, throw it thousands of times in a real rigid-body physics engine running in your browser, and watch the odds settle.</p>
+  </header>
+
+  <main>
+    <section class="card controls">
+      <h2>Your die</h2>
+      <div class="die-row">
+        <canvas id="die-preview" width="220" height="160" aria-label="Preview of the die shape"></canvas>
+        <div class="die-fields">
+          <label for="aspect">Length ÷ side (L/s)
+            <span class="hint">0.624 is the fair point found by the original study</span>
+          </label>
+          <div class="slider-row">
+            <input type="range" id="aspect-range" min="-1.386" max="0.916" step="0.001" value="-0.472">
+            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.624">
+          </div>
+          <p class="dims" id="dims"></p>
+          <label for="variant">Table and throw</label>
+          <select id="variant"></select>
+        </div>
+      </div>
+
+      <details>
+        <summary>Physics settings</summary>
+        <div class="grid">
+          <label>Triangle side (mm)<input type="number" id="p-side_mm" step="0.5" min="4" max="60"></label>
+          <label>Density (kg/m³)<input type="number" id="p-density" step="50" min="100" max="20000"></label>
+          <label>Sliding friction μ<input type="number" id="p-mu_slide" step="0.05" min="0" max="2"></label>
+          <label>Contact damping ratio<input type="number" id="p-dampratio" step="0.05" min="0.05" max="2"></label>
+          <label>Drop height (cm), min–max<span class="pair"><input type="number" id="p-drop_h-0" step="1" min="0"><input type="number" id="p-drop_h-1" step="1" min="0"></span></label>
+          <label>Throw speed (m/s), min–max<span class="pair"><input type="number" id="p-v_horiz-0" step="0.1" min="0"><input type="number" id="p-v_horiz-1" step="0.1" min="0"></span></label>
+          <label>Downward speed (m/s), min–max<span class="pair"><input type="number" id="p-v_down-0" step="0.1" min="0"><input type="number" id="p-v_down-1" step="0.1" min="0"></span></label>
+          <label>Spin (rad/s), min–max<span class="pair"><input type="number" id="p-omega-0" step="1" min="0"><input type="number" id="p-omega-1" step="1" min="0"></span></label>
+        </div>
+        <p class="hint">Damping ratio sets the bounce: 0.15 is bouncy (e≈0.72), 0.35 is the baseline (e≈0.43), 0.6 is a dead table (e≈0.24).
+          Picking a preset above fills these in; editing one marks the run as custom.</p>
+      </details>
+
+      <div class="run-row">
+        <label for="rolls">Rolls</label>
+        <select id="rolls">
+          <option value="500">500</option>
+          <option value="2000" selected>2,000</option>
+          <option value="5000">5,000</option>
+          <option value="10000">10,000</option>
+          <option value="25000">25,000</option>
+        </select>
+        <button id="run" class="primary" disabled>Loading physics…</button>
+        <button id="stop" disabled>Stop</button>
+        <button id="watch" disabled>Watch one roll</button>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      <p class="status" id="status" role="status"></p>
+    </section>
+
+    <section class="card result" id="result-card">
+      <h2>Results</h2>
+      <div class="headline" id="headline"><p class="muted">Press Roll to start. Results update live as dice settle.</p></div>
+      <svg id="face-chart" class="chart" viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
+      <p class="hint" id="compare"></p>
+    </section>
+
+    <section class="card watch-card" id="watch-card" hidden>
+      <h2>One roll, replayed</h2>
+      <canvas id="viewer" width="640" height="360" aria-label="Replay of one simulated roll"></canvas>
+      <p class="status" id="watch-status"></p>
+    </section>
+
+    <section class="card">
+      <h2>Face odds vs length</h2>
+      <p class="hint">Points with error bars are the original 240,000-roll study (10,000 rolls per length). Dashed lines are the
+        naive solid-angle model. Your browser runs are added in solid colour.</p>
+      <svg id="sweep-chart" class="chart" viewBox="0 0 720 420" role="img" aria-label="Face probability against aspect ratio"></svg>
+      <details class="sweep-box">
+        <summary>Run your own sweep</summary>
+        <div class="grid">
+          <label>From L/s<input type="number" id="sw-min" value="0.4" step="0.05" min="0.25" max="2.5"></label>
+          <label>To L/s<input type="number" id="sw-max" value="0.9" step="0.05" min="0.25" max="2.5"></label>
+          <label>Lengths<input type="number" id="sw-n" value="8" step="1" min="3" max="30"></label>
+          <label>Rolls per length<select id="sw-rolls"><option>500</option><option selected>1000</option><option>2500</option><option>5000</option><option>10000</option></select></label>
+        </div>
+        <p class="hint">Uses the table and throw settings above. The fair point is fitted the same way as the study:
+          a logistic curve in log(L/s), with a bootstrap confidence interval.</p>
+        <button id="sweep-run" disabled>Run sweep</button>
+        <div id="sweep-out"></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>How much does the table matter?</h2>
+      <p class="hint">Chance of landing on either end at L/s = 0.62 under different tables and throws (study, 10,000 rolls each).
+        A fair d5 needs 0.40. Run the same seven conditions at your current length to add your own.</p>
+      <svg id="sens-chart" class="chart" viewBox="0 0 720 300" role="img" aria-label="Sensitivity to table and throw"></svg>
+      <label class="inline">Rolls per condition
+        <select id="sens-rolls"><option>500</option><option selected>2000</option><option>5000</option></select></label>
+      <button id="sens-run" disabled>Run all seven at this length</button>
+    </section>
+
+    <section class="card about">
+      <h2>What's under the hood</h2>
+      <p>Every roll is a full rigid-body simulation in <a href="https://mujoco.org/">MuJoCo</a> 4.2, compiled to WebAssembly and
+        running on your own computer, split across your processor's cores. Nothing is sent to a server.</p>
+      <ul>
+        <li><b>Die:</b> right prism with an equilateral-triangle cross-section, 2 triangular ends and 3 rectangular sides, uniform density.</li>
+        <li><b>Contact:</b> soft contacts with sliding, torsional and rolling friction; time step 0.5 ms with the implicit-fast integrator.</li>
+        <li><b>Throw:</b> random orientation, dropped 5–15 cm, 0.3–1 m/s sideways, 0–0.5 m/s down, 5–30 rad/s of spin about a random axis.</li>
+        <li><b>Result:</b> once the die stops moving for a quarter second, the face pointing most nearly straight down. Rolls that never stop within 6 s, or come to rest more than 5° off a face, are counted separately.</li>
+        <li><b>Intervals:</b> 95% Wilson score intervals. The two ends and the three sides are checked against each other with a chi-square test.</li>
+      </ul>
+      <p>Your exact numbers will differ from the study's by ordinary sampling noise only: the model, engine and throw distribution are the same,
+        but the random numbers are drawn differently.</p>
+    </section>
+  </main>
+
+  <footer><p>Physics by MuJoCo (Apache 2.0). Simulation and page: hyperfluid.systems.</p></footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
