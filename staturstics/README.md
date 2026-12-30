@@ -55,8 +55,23 @@ exactly.
 Individual rolls are not identical to Python's, because the random throws are
 drawn with a different generator; only the statistics are meant to match.
 
+## Verify
+
+- Physics against the Python study (Node 18+, no install needed; uses the
+  vendored build): `node staturstics/tools/node-sweep.mjs 2500 0 4` (and
+  workers 1 to 3 in parallel). Every |z| should be about 2 or less.
+- In a browser: serve the repo root with any static server (for example
+  `npx serve .` or `python3 -m http.server`) and open `/staturstics/`. The
+  status line should say "Physics engine ready". Open the page through a
+  server, not as a `file://` URL, because module workers and WebAssembly
+  need http.
+- `/statistics/` is a meta-refresh redirect to `/staturstics/`.
+
 ## Hosting
 
 Plain static files. The host must serve `.wasm` files (GitHub Pages and
 Firebase Hosting both do). No special headers are needed: the page uses the
 single-threaded MuJoCo build and runs several of them in parallel workers.
+
+The repo's deploy workflow was removed on 2026-12-15, so merging to `main`
+does not publish by itself right now; see `AGENTS.md` at the repo root.
