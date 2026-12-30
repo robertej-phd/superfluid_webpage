@@ -237,14 +237,17 @@ def test_staturstics(client, host):
     assert 'href="/staturstics/"' in client.get(url + "/").text
     page = client.get(url + "/staturstics/")
     assert page.status_code == 200
-    assert "Staturstics" in page.text and 'src="app.js?v=stl-1"' in page.text
+    assert "Staturstics" in page.text and re.search(r'src="app\.js\?v=[\w-]+"', page.text)
     assert all(f'id="{control}"' in page.text for control in
-               ("mode", "aspect-range", "height-range", "binomial-results", "grid-run", "download-stl", "export-note", "export-status"))
+               ("mode", "aspect-range", "height-range", "binomial-results", "grid-run", "download-stl",
+                "export-note", "export-status", "basins", "reset-geometry", "pilot-geometry",
+                "tally", "count-fields", "saved-shapes", "export-csv"))
     assert "1 : 4 : 6 : 4 : 1" in page.text
     assert 'id="face-chart" class="chart" hidden' in page.text
     redirect = client.get(url + "/statistics/")
     assert redirect.status_code == 200 and "../staturstics/" in redirect.text
     for path in ("style.css", "app.js", "worker.js", "sim-core.js",
+                 "comparison.js", "experiments.js", "basins.js",
                  "data/crossings.json", "data/sweep_results.csv",
                  "data/sensitivity_aspect0.62.csv", "vendor/mujoco/mujoco.js"):
         assert client.get(url + "/staturstics/" + path).status_code == 200

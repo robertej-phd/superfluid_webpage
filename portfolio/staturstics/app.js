@@ -1,9 +1,11 @@
 import {
   DEFAULT_PARAMS, SENS_VARIANTS, FACE_LABELS, shapeGeometry, solidAngleEnd,
-  summarize, fitCrossing, geomspace, solidAngleFractions, EQUILATERAL_HEIGHT,
-  BINOMIAL_ORDER, BINOMIAL_LABELS, BINOMIAL_TARGET, binomialFit,
+  summarize, fitCrossing, geomspace, GEOMETRIC_SOLUTION,
+  binomialFit,
   PRISM_FACES, exportPrismSTL, prismSTLFilename,
-} from './sim-core.js?v=stl-1';
+} from './sim-core.js?v=theory-1';
+import { createComparison, download } from './comparison.js?v=theory-1';
+import { BASIN_COLORS, drawBasins } from './basins.js?v=theory-1';
 
 // ==========================================================================
 // Small helpers
@@ -56,10 +58,10 @@ const state = {
   params: clone(DEFAULT_PARAMS),
   variant: 'baseline',
   mode: 'binomial',
-  aspect: 0.730,
-  height: 0.460,
+  aspect: GEOMETRIC_SOLUTION.aspect,
+  height: GEOMETRIC_SOLUTION.height,
   fairAspect: 0.624,
-  binomialAspect: 0.730,
+  binomialAspect: GEOMETRIC_SOLUTION.aspect,
   grid: null,
   study: null,          // rows of sweep_results.csv
   studyCross: null,     // crossings.json
@@ -67,7 +69,6 @@ const state = {
   browserPoints: [],    // {aspect, row, baseline}
   browserSens: {},      // key -> row
   sweepFit: null,
-  lastRow: null,
   busy: false,
 };
 
@@ -87,7 +88,7 @@ let msgId = 0;
 
 function startPool() {
   for (let i = 0; i < nWorkers; i++) {
-    const w = new Worker(new URL('./worker.js?v=stl-1', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('./worker.js?v=theory-1', import.meta.url), { type: 'module' });
     w.busy = false;
     w.onmessage = (ev) => onWorkerMessage(w, ev.data);
     w.onerror = (e) => setStatus(`The physics engine failed to load: ${e.message || 'unknown error'}.`);
@@ -206,7 +207,9 @@ function readFields() {
       p[k] = [Math.min(a, b), Math.max(a, b)];
     } else {
       const x = Number($(`p-${k}`).value) / scale;
-      if (Number.isFinite(x) && x > 0) p[k] = x;
+      if (Number.isFinite(x) && (x > 0 || (k === 'mu_slide' && x === 0))) {
+        p[k] = k === 'side_mm' ? +x.toFixed(3) : x;
+      }
     }
   }
   return p;
@@ -221,9 +224,8 @@ function variantLabel() {
   return SENS_VARIANTS.find((x) => x.key === state.variant).name;
 }
 
-const pct = (x) => Number.isFinite(x) ? (100*x).toFixed(2) + '%' : '—';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const ratio = (v, lo, hi) => +clamp(v, lo, hi).toFixed(3);
+const ratio = (v, lo, hi) => +clamp(v, lo, hi).toFixed(6);
 const isBinomial = () => state.mode === 'binomial';
 const BINOMIAL_FACE_NAMES = ['A', 'E', 'B', 'C', 'D'];
 function geometryParams() {
@@ -232,14 +234,14 @@ function geometryParams() {
 
 function setAspect(value) {
   if (!Number.isFinite(value)) return;
-  state.aspect = ratio(value, 0.25, 2.5);
+  state.aspect = clamp(value, 0.25, 2.5);
   if (isBinomial()) state.binomialAspect = state.aspect; else state.fairAspect = state.aspect;
   refreshGeometry();
 }
 
 function setHeight(value) {
   if (!Number.isFinite(value)) return;
-  state.height = ratio(value, 0.2, 1.5);
+  state.height = clamp(value, 0.2, 1.5);
   refreshGeometry();
 }
 
@@ -247,40 +249,47 @@ function downloadSTL() {
   try {
     const params = geometryParams();
     const data = exportPrismSTL(state.aspect, params);
-    const url = URL.createObjectURL(new Blob([data], { type: 'model/stl' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = prismSTLFilename(state.aspect, params);
-    link.hidden = true;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    download(data, 'model/stl', prismSTLFilename(state.aspect, params));
     $('export-status').textContent = 'STL generated at the displayed dimensions.';
   } catch (error) {
     $('export-status').textContent = 'STL could not be generated: ' + error.message;
   }
 }
 
+function applyGeometry({ aspect, height, width = state.params.side_mm }) {
+  state.params.side_mm = width;
+  state.height = height;
+  writeFields();
+  setAspect(aspect);
+}
+
 function resetGeometry() {
-  if (isBinomial()) { state.height = 0.460; setAspect(0.730); }
+  if (isBinomial()) applyGeometry(GEOMETRIC_SOLUTION);
   else setAspect(0.624);
 }
 
 function refreshGeometry() {
   $('export-status').textContent = '';
-  $('aspect').value = state.aspect.toFixed(3);
+  $('watch-card').hidden = true;
+  cancelAnimationFrame(replayRAF);
+  if (!state.busy) {
+    setProgress(0);
+    if (readyCount) setStatus('Physics engine ready.');
+  }
+  $('aspect').value = state.aspect.toFixed(isBinomial() ? 6 : 3);
   $('aspect-range').value = state.aspect;
-  $('height').value = state.height.toFixed(3);
+  $('height').value = state.height.toFixed(6);
   $('height-range').value = state.height;
   const s = state.params.side_mm;
   if (isBinomial()) {
     const apex = 2 * Math.atan(0.5 / state.height) * 180 / Math.PI;
-    $('dims').textContent = 'Base ' + fmt(s,1) + ' mm · length ' + fmt(state.aspect*s,2) +
-      ' mm · height ' + fmt(state.height*s,2) + ' mm · apex ' + fmt(apex,1) + '°.';
-    state.lastRow = null;
-    drawBinomialResult(null, geometryParams());
+    $('dims').textContent = 'Length ' + fmt(state.aspect*s,3) + ' mm · height ' +
+      fmt(state.height*s,3) + ' mm · apex ' + fmt(apex,1) + '°';
+    comparison.setGeometry(state.aspect,geometryParams());
   } else {
+    $('headline').textContent = 'Press Roll to test this die.';
+    $('compare').textContent = '';
+    $('face-chart').innerHTML = '';
     $('dims').textContent = 'For a ' + fmt(s,1) + ' mm triangle that is a ' + fmt(state.aspect*s,1) +
       ' mm long prism. Solid-angle model: P(either end) = ' + fmt(solidAngleEnd(state.aspect)) + '.';
     drawSweepChart();
@@ -292,6 +301,14 @@ function switchMode(mode) {
   state.mode = mode;
   const bin = isBinomial();
   state.aspect = bin ? state.binomialAspect : state.fairAspect;
+  document.body.classList.toggle('designer', bin);
+  for (const id of ['basin-figure','physical','pilot-geometry','theory-note','export-csv']) $(id).hidden = !bin;
+  $('uncertainty').hidden = true;
+  $('reset-geometry').textContent = bin ? 'Solve for target' : 'Reset geometry';
+  $('results-title').textContent = bin ? 'Landing probabilities' : 'Results';
+  $('model-hint').textContent = bin ? 'Drag to rotate. Each region’s share of the sphere gives that face’s probability.' :
+    'Drag to rotate. The original study found a fair point at L/s = 0.624.';
+  $('aspect').step = bin ? '0.000001' : '0.001';
   $('mode').value = mode;
   $('height-control').hidden = !bin;
   $('binomial-results').hidden = !bin;
@@ -300,13 +317,11 @@ function switchMode(mode) {
   $('fair-sweep').hidden = bin;
   $('fair-sensitivity').hidden = bin;
   $('aspect-range').setAttribute('aria-label', bin ? 'Prism length divided by triangle base' : 'Prism length divided by triangle side');
-  $('length-label').textContent = bin ? 'Prism length ÷ triangle base (L/w)' : 'Prism length ÷ triangle side (L/s)';
-  $('length-hint').textContent = bin ? 'Controls the balance between the ends and the rectangular faces.' : '0.624 is the fair point found by the original study.';
+  $('length-label').textContent = bin ? 'Length / width (L/w)' : 'Length / side (L/s)';
   $('headline').textContent = 'Press Roll to start. Results update live as dice settle.';
   $('compare').textContent = '';
   $('face-chart').innerHTML = '';
   $('watch-card').hidden = true;
-  state.lastRow = null;
   refreshGeometry();
   setProgress(0);
   setBusy(false);
@@ -321,24 +336,39 @@ function initControls() {
   sel.value = 'baseline';
   sel.addEventListener('change', () => {
     state.variant = sel.value;
-    if (sel.value !== 'custom') state.params = paramsForVariant(sel.value);
+    if (sel.value !== 'custom') {
+      state.params = { ...paramsForVariant(sel.value), side_mm: state.params.side_mm };
+    }
     writeFields();
     setAspect(state.aspect);
   });
   writeFields();
   document.querySelectorAll('[id^="p-"]').forEach((inp) => inp.addEventListener('change', () => {
+    if (inp.value === '' || inp.validity.rangeOverflow || inp.validity.rangeUnderflow || inp.validity.badInput) {
+      writeFields();
+      return;
+    }
     state.params = readFields();
-    const match = SENS_VARIANTS.find((v) => JSON.stringify(paramsForVariant(v.key)) === JSON.stringify(state.params));
+    writeFields();
+    const match = SENS_VARIANTS.find((v) => JSON.stringify({ ...paramsForVariant(v.key), side_mm: state.params.side_mm }) === JSON.stringify(state.params));
     state.variant = match ? match.key : 'custom';
     sel.value = state.variant;
     setAspect(state.aspect);
   }));
   $('mode').addEventListener('change', e => switchMode(e.target.value));
   $('aspect-range').addEventListener('input', e => setAspect(Number(e.target.value)));
-  $('aspect').addEventListener('change', e => setAspect(Number(e.target.value)));
+  $('aspect').addEventListener('change', e => {
+    const x = e.target.value ? +Number(e.target.value).toFixed(isBinomial() ? 6 : 3) : state.aspect;
+    setAspect(isBinomial() && x === +GEOMETRIC_SOLUTION.aspect.toFixed(6) ? GEOMETRIC_SOLUTION.aspect : x);
+  });
   $('height-range').addEventListener('input', e => setHeight(Number(e.target.value)));
-  $('height').addEventListener('change', e => setHeight(Number(e.target.value)));
+  $('height').addEventListener('change', e => {
+    const h = e.target.value ? +Number(e.target.value).toFixed(6) : state.height;
+    setHeight(h === +GEOMETRIC_SOLUTION.height.toFixed(6) ? GEOMETRIC_SOLUTION.height : h);
+  });
   $('reset-geometry').addEventListener('click', resetGeometry);
+  $('pilot-geometry').addEventListener('click', () => applyGeometry({aspect:0.730, height:0.460}));
+  initPreview();
   $('download-stl').addEventListener('click', downloadSTL);
   $('grid-run').addEventListener('click', runGrid);
   $('run').addEventListener('click', runSingle);
@@ -363,7 +393,7 @@ function setBusy(b) {
   $('watch').disabled = b || readyCount === 0;
   $('grid-run').disabled = b || readyCount === 0;
   $('stop').disabled = !b;
-  for (const id of ['mode','aspect','aspect-range','height','height-range','variant','reset-geometry','rolls','grid-rolls','sw-min','sw-max','sw-n','sw-rolls','sens-rolls']) $(id).disabled = b;
+  for (const id of ['mode','aspect','aspect-range','height','height-range','variant','reset-geometry','pilot-geometry','saved-shapes','rolls','grid-rolls','sw-min','sw-max','sw-n','sw-rolls','sens-rolls']) $(id).disabled = b;
   document.querySelectorAll('[id^="p-"]').forEach(el => { el.disabled = b; });
   document.querySelectorAll('#grid-results button').forEach(el => { el.disabled = b; });
 }
@@ -373,6 +403,7 @@ function setProgress(f) { $('bar').style.width = `${Math.round(f * 100)}%`; }
 
 function stopRun() {
   cancelAll();
+  if (isBinomial()) comparison.finishRun();
   setBusy(false);
   setProgress(0);
   setStatus('Stopped. Results so far are kept above.');
@@ -423,17 +454,17 @@ async function runSingle() {
   setBusy(true);
   const aspect = state.aspect, rolls = Number($('rolls').value), params = geometryParams();
   const label = variantLabel(), token = jobToken, bin = isBinomial();
-  if (bin) drawBinomialResult(null, params);
+  setProgress(0);
   const t0 = performance.now();
-  setStatus(`Rolling ${rolls.toLocaleString()} dice at ${bin ? 'L/w = ' + fmt(aspect) + ', h/w = ' + fmt(params.height_ratio) : 'L/s = ' + fmt(aspect)} (${label})…`);
+  setStatus(`Rolling ${rolls.toLocaleString()} dice at ${bin ? 'L/w = ' + fmt(aspect,6) + ', h/w = ' + fmt(params.height_ratio,6) : 'L/s = ' + fmt(aspect)} (${label})…`);
   const row = await runRolls(aspect, rolls, params, (r, frac, finished) => {
     setProgress(frac);
-    state.lastRow = { row: r, params, label };
     showResult(r, params, label);
     const rate = r.rolls / ((performance.now() - t0) / 1000);
     if (!finished) setStatus(`${r.rolls.toLocaleString()} of ${rolls.toLocaleString()} rolls · ${rate.toFixed(0)} rolls/s`);
   });
   if (!row || token !== jobToken) return;
+  if (bin) comparison.finishRun();
   const secs = (performance.now() - t0) / 1000;
   setStatus(`Done: ${row.rolls.toLocaleString()} rolls in ${secs.toFixed(0)} s (${(row.rolls / secs).toFixed(0)} rolls/s).` + (row.rolls < rolls ? ' Some batches failed.' : ''));
   if (!bin) {
@@ -444,7 +475,7 @@ async function runSingle() {
 }
 
 function showResult(r, params, label) {
-  if (params.height_ratio != null) { drawBinomialResult(r, params, label); return; }
+  if (params.height_ratio != null) { comparison.previewRun(r, params, label); return; }
   const fairIn = r.p_end_lo <= 0.4 && r.p_end_hi >= 0.4;
   let verdict;
   if (r.valid < 200) verdict = '<span class="verdict muted">Too few rolls to judge yet</span>';
@@ -470,53 +501,6 @@ function showResult(r, params, label) {
 }
 
 
-/** Measured face fractions in the user's A–E order, with separate analytical and target markers. */
-function drawBinomialResult(row, params, label = variantLabel()) {
-  const g = shapeGeometry(state.aspect, params);
-  const solid = solidAngleFractions(g.verts, g.normals);
-  const fit = row && row.valid ? binomialFit(row) : null;
-  if (fit) {
-    $('headline').innerHTML =
-      '<div><div class="big">' + (fit.maxError * 100).toFixed(2) + ' <small>pp largest face error</small></div>' +
-      '<div class="hint">Pearson discrepancy / roll: ' + fmt(fit.loss,5) + '</div></div>' +
-      '<div><div>' + row.valid.toLocaleString() + ' valid rolls · fixed-target χ² = ' + fmt(fit.chi2,2) +
-      ' · p = ' + (fit.p < 0.001 ? fit.p.toExponential(2) : fmt(fit.p,3)) + '</div>' +
-      '<div class="hint">' + (row.valid < 200 ? 'Too few rolls for a useful comparison.' :
-        fit.p >= 0.05 ? 'Not inconsistent with the target at the 5% level.' : 'Results differ from the target at the 5% level.') +
-      ' Re-test tuned shapes with independent rolls.</div></div>';
-  } else {
-    $('headline').innerHTML = '<div><strong>Target: 1 : 4 : 6 : 4 : 1</strong><div class="hint">Adjust both ratios; roll to measure actual landing probabilities.</div></div>';
-  }
-  let html = '<div class="prob-legend"><span><i class="legend-measured"></i>Simulated</span>' +
-    '<span><i class="legend-target"></i>Target</span><span><i class="legend-solid"></i>Solid-angle estimate</span></div>' +
-    '<div class="prob-table"><div class="prob-heading">Face</div><div class="prob-heading">Probability (0–100%)</div><div class="prob-heading">Target</div><div class="prob-heading">Measured</div>';
-  BINOMIAL_ORDER.forEach((id,i) => {
-    const f = row?.faces[id], t = BINOMIAL_TARGET[i], model = solid[id];
-    const kind = (i === 0 || i === 4) ? 'end' : i === 2 ? 'base' : 'slope';
-    const desc = i === 2 ? 'base' : kind === 'end' ? 'end' : 'slope';
-    const meas = f && Number.isFinite(f.p) ? pct(f.p) : '—';
-    const tip = 'Face ' + BINOMIAL_LABELS[i] + ': target ' + pct(t) + '; solid angle ' + pct(model) + '; simulated ' + meas;
-    html += '<div class="prob-face"><b>' + BINOMIAL_LABELS[i] + '</b><small>' + desc + '</small></div>' +
-      '<div class="prob-track" title="' + tip + '" role="img" aria-label="' + tip + '">' +
-      (f && Number.isFinite(f.p) ? '<span class="prob-bar ' + kind + '" style="width:' + (f.p*100) + '%"></span>' +
-        '<span class="prob-ci" style="left:' + (f.lo*100) + '%;width:' + ((f.hi-f.lo)*100) + '%"></span>' : '') +
-      '<span class="prob-target" style="left:' + (t*100) + '%"></span>' +
-      '<span class="prob-solid" style="left:' + (model*100) + '%"></span></div>' +
-      '<div class="prob-number">' + pct(t) + '</div><div class="prob-number">' + meas +
-      (f && Number.isFinite(f.p) ? '<small>' + pct(f.lo) + '–' + pct(f.hi) + '</small>' :
-        '<small>model ' + pct(model) + '</small>') + '</div>';
-  });
-  html += '</div>';
-  $('binomial-results').innerHTML = html;
-  const bits = ['L/w = ' + fmt(state.aspect) + ', h/w = ' + fmt(params.height_ratio) + ', ' + label + '.'];
-  if (row && row.valid) {
-    bits.push('A/E combined: ' + pct(row.p_end) + ' (target 12.50%); C: ' + pct(row.faces[3].p) + ' (target 37.50%).');
-    bits.push('Pair symmetry p-values: A/E ' + fmt(row.chi2_p_ends,3) + ', B/D ' + fmt(row.chi2_p_slopes,3) + '.');
-  } else bits.push('Solid-angle markers are analytic estimates only; no rolls have been measured at these settings.');
-  if (row && (row.unsettled || row.cocked)) bits.push('Excluded: ' + row.unsettled + ' unsettled, ' + row.cocked + ' cocked.');
-  $('compare').textContent = bits.join(' ');
-}
-
 // ==========================================================================
 // Local 2-D search (in the browser, no server computation)
 // ==========================================================================
@@ -524,16 +508,16 @@ function drawBinomialResult(row, params, label = variantLabel()) {
 function gridAround(v, lo, hi) {
   const d = Math.min((hi-lo)/3, Math.max(0.025, v*0.15));
   const center = clamp(v, lo+d, hi-d);
-  return [center-d, center, center+d].map(x => ratio(x,lo,hi));
+  return [ratio(center-d,lo,hi), center === v ? v : ratio(center,lo,hi), ratio(center+d,lo,hi)];
 }
 
 function renderGrid() {
   const out = $('grid-results'), grid = state.grid;
-  if (!grid) { out.textContent = 'No search yet.'; return; }
+  if (!grid) { out.textContent = ''; return; }
   const complete = grid.cells.filter(c => c.row && c.row.valid && c.row.rolls === grid.rolls);
   const best = complete.reduce((b,c) => !b || binomialFit(c.row).loss < binomialFit(b.row).loss ? c : b, null);
   let html = '<p class="hint">Exploratory samples: ' + grid.rolls + ' rolls per shape · ' + grid.label + ' · base width ' +
-    fmt(grid.params.side_mm,1) + ' mm. Lower discrepancy is better. A highlighted candidate is not a validated optimum.</p>' +
+    grid.params.side_mm + ' mm. Lower discrepancy is better. A highlighted candidate is not a validated optimum.</p>' +
     '<table class="search-table"><thead><tr><th scope="col">h/w ↓ · L/w →</th>';
   grid.lengths.forEach(v => { html += '<th scope="col">' + fmt(v) + '</th>'; });
   html += '</tr></thead><tbody>';
@@ -553,8 +537,7 @@ function renderGrid() {
   out.querySelectorAll('button[data-cell]').forEach(button => button.addEventListener('click', () => {
     const cell = grid.cells[Number(button.dataset.cell)];
     if (state.busy || !isBinomial()) return;
-    state.height = cell.h;
-    setAspect(cell.l);
+    applyGeometry({aspect:cell.l, height:cell.h, width:grid.params.side_mm});
     setStatus('Selected a sampled shape. Roll again to validate it using fresh throws and the current physics settings.');
   }));
 }
@@ -897,10 +880,10 @@ function drawDie(ctx, cam, verts, normals, mat, pos, opts = {}) {
     const nw = mulMat(mat, normals[j]);
     const fc = idx.reduce((s, i) => [s[0] + wv[i][0] / idx.length, s[1] + wv[i][1] / idx.length, s[2] + wv[i][2] / idx.length], [0, 0, 0]);
     if (dot3(nw, sub3(cam.eye, fc)) <= 0) return;
-    const base = j < 2 ? COLORS.end : opts.binomial && j === 3 ? '#0d9488' : COLORS.side;
+    const base = opts.binomial ? BASIN_COLORS[j] : j < 2 ? COLORS.end : COLORS.side;
     const k = 0.55 + 0.5 * Math.max(0, dot3(nw, light));
     ctx.fillStyle = opts.highlight === j ? '#ffd34d' : shade(base, k);
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.strokeStyle = opts.binomial ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     idx.forEach((i, n) => { const p = cam.project(wv[i]); n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
@@ -908,7 +891,8 @@ function drawDie(ctx, cam, verts, normals, mat, pos, opts = {}) {
     if (opts.labels) {
       const p = cam.project(fc);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.font = '11px Roboto, sans-serif';
+      ctx.font = opts.preview && opts.binomial ? '600 14px system-ui, sans-serif' : '11px Roboto, sans-serif';
+      if (opts.preview && opts.binomial && dot3(nw,norm3(sub3(cam.eye,fc))) < 0.17) return;
       ctx.textAlign = 'center';
       ctx.fillText((opts.binomial ? BINOMIAL_FACE_NAMES : FACE_LABELS)[j], p[0], p[1] + 4);
     }
@@ -942,21 +926,59 @@ function drawTable(ctx, cam, center, half, stepM) {
 function setupCanvas(canvas) {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
-  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h };
+}
+
+let yaw = -48, pitch = 24, redraw = 0;
+function initPreview() {
+  const models = $('models');
+  let drag;
+  function rotate(a,b) {
+    yaw = a % 360;
+    pitch = clamp(b,-89.9,89.9);
+    if (!redraw) redraw = requestAnimationFrame(() => { redraw = 0; drawPreview(); });
+  }
+  $('reset-view').addEventListener('click', () => rotate(-48,24));
+  models.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    models.setPointerCapture(e.pointerId);
+    drag = { x:e.clientX, y:e.clientY, yaw, pitch };
+  });
+  models.addEventListener('pointermove', e => {
+    if (drag && models.hasPointerCapture(e.pointerId)) {
+      rotate(drag.yaw - (e.clientX - drag.x)*.8, drag.pitch + (e.clientY - drag.y)*.8);
+    }
+  });
+  models.addEventListener('lostpointercapture', () => { drag = null; });
+  models.addEventListener('keydown', e => {
+    const next = {ArrowUp:[yaw,pitch+10], ArrowDown:[yaw,pitch-10], ArrowLeft:[yaw-10,pitch],
+      ArrowRight:[yaw+10,pitch], Home:[-48,24]}[e.key];
+    if (next) { e.preventDefault(); rotate(...next); }
+  });
 }
 
 function drawPreview() {
   const canvas = $('die-preview');
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
-  const s = state.params.side_mm / 1000;
   const { verts, normals } = shapeGeometry(state.aspect, geometryParams());
-  const size = Math.max(state.aspect * s, s, isBinomial() ? state.height*s : 0);
-  const cam = camera([0, 0, 0], size * 2.6, -55, 22, w, h, 0.8);
-  drawDie(ctx, cam, verts, normals, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], { labels: true, binomial: isBinomial() });
+  const size = Math.max(...verts.map(v => Math.hypot(...v)));
+  const cam = camera([0, 0, 0], size * 4, yaw, pitch, w, h, 0.65);
+  // Center and fit the projected outline even for long and very flat prisms.
+  const project = cam.project;
+  const pts = verts.map(project);
+  const bounds = i => [Math.min(...pts.map(p=>p[i])), Math.max(...pts.map(p=>p[i]))];
+  const [x0,x1] = bounds(0), [y0,y1] = bounds(1);
+  const k = Math.min(.82*w/(x1-x0), .78*h/(y1-y0));
+  cam.project = p => {
+    const [x,y,z] = project(p);
+    return [w/2 + (x-(x0+x1)/2)*k, h/2 + (y-(y0+y1)/2)*k, z];
+  };
+  drawDie(ctx, cam, verts, normals, [1,0,0,0,1,0,0,0,1], [0,0,0], {labels:true, preview:true, binomial:isBinomial()});
+  if (isBinomial()) drawBasins($('basins'), verts, normals, yaw, pitch);
 }
 
 // ==========================================================================
@@ -971,7 +993,7 @@ async function watchRoll() {
   const aspect = state.aspect, params = geometryParams(), bin = isBinomial(), label = variantLabel();
   const rec = await recordOne(aspect, params);
   $('watch').disabled = state.busy || readyCount === 0;
-  if (bin !== isBinomial()) return;
+  if (bin !== isBinomial() || $('watch-card').hidden) return;
   if (!rec || rec.type !== 'recorded') { $('watch-status').textContent = 'That throw could not be simulated.'; return; }
   cancelAnimationFrame(replayRAF);
   const canvas = $('viewer');
@@ -1003,7 +1025,7 @@ async function watchRoll() {
       const what = !rec.settled ? 'It never settled within 6 seconds.'
         : rec.cocked ? 'It came to rest cocked, more than 5° off any face.'
         : `It came to rest on <b>${(bin ? BINOMIAL_FACE_NAMES : FACE_LABELS)[rec.face]}</b>${rec.face < 2 ? ' (an end)' : ' (a side)'} after ${tEnd.toFixed(2)} s.`;
-      $('watch-status').innerHTML = `${what} ${bin ? 'L/w = ' + fmt(aspect) + ', h/w = ' + fmt(params.height_ratio) : 'L/s = ' + fmt(aspect)}, ${label}.`;
+      $('watch-status').innerHTML = `${what} ${bin ? 'L/w = ' + fmt(aspect,6) + ', h/w = ' + fmt(params.height_ratio,6) : 'L/s = ' + fmt(aspect)}, ${label}.`;
     }
   };
   $('watch-status').textContent = 'Rolling…';
@@ -1014,6 +1036,7 @@ async function watchRoll() {
 // Start
 // ==========================================================================
 
+const comparison = createComparison(applyGeometry);
 initControls();
 startPool();
 loadStudy();

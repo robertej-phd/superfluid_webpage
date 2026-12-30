@@ -18,16 +18,38 @@ limit of many rolls. Two independently adjustable ratios are:
 - h/w: isosceles triangle height divided by base width. The uniform
   centroid lies one-third of the height above the base.
 
-The analytic starting ratios (0.872, 0.400) came from a solid-angle approximation.
-The UI starts at (0.730, 0.460), a promising pilot candidate (500 baseline
-rolls: 6.8%, 26.0%, 38.4%, 24.2%, 4.6% in A–E order), not a validated
-optimum. The displayed target and analytical
-estimate are distinct from actual simulated proportions and Wilson
-intervals. The Pearson discrepancy per observation is
-sum((p_measured - p_target)^2 / p_target). The adjacent 3 × 3 grid search
-offers a first-pass, noisy calibration with bounded ±15% perturbations;
-select a candidate and validate it with fresh independent rolls. The
-fixed-target goodness-of-fit p-value is not an optimization certificate.
+### Theory, simulation and physical trials
+
+**Solve for target** restores the default geometric solution. Following
+[Baktash et al., §2.4.1](https://doi.org/10.1145/3731203), all five faces are
+stable and every vertex is unstable on this homogeneous prism. For each
+positive length and height, the centroid projects inside each face, and
+each outward radial vertex direction supports just that vertex. With
+uniform starting orientations and negligible momentum, each probability is
+the corresponding solid angle at the centroid divided by 4π. The rotatable
+sphere displays these regions. Drag either view or use the arrow keys.
+
+The solver eliminates the height using the rectangular base's solid
+angle, then bisects the length to match an end. This gives L/w ≈ 0.871559
+and h/w ≈ 0.400213. Changing the width preserves the theoretical odds.
+The full precision ratios drive the simulation and STL. The **Pilot shape**
+button restores the previous exploratory ratios (0.730, 0.460).
+
+**Roll** runs MuJoCo with the current physics settings. Signed differences
+are percentage points from theory. The 3 × 3 search ranks nearby shapes by
+Pearson discrepancy per observation, sum((p_measured - p_target)^2 / p_target).
+Use independent rolls to check any selected shape.
+
+**Physical rolls** records the face resting on the table. Mark the unnumbered
+print consistently, then tap faces or enter aggregate counts. Undo includes
+bulk edits and clearing counts. Per-face Wilson intervals and fixed-target
+Pearson tests are available beneath the comparison. The physical counts
+and latest individual simulation run (including partial runs stopped after
+valid samples) are stored per geometry in localStorage on this browser and
+origin. Table and throw changes preserve the physical counts and flag a
+previous simulation with different parameters. Save a CSV before clearing
+site data, or before closing if storage is unavailable. Each CSV includes
+raw counts, probabilities, simulation settings and dimensions for one shape.
 
 Use the Experiment selector to restore the **original fair-d5 study**.
 That mode retains the original equilateral mesh and reference data; the
@@ -36,6 +58,7 @@ new ratios do not alter the reference sweep or Python implementation.
 Run the geometry and statistics unit checks with Node 22+:
 ```sh
 node --experimental-default-type=module portfolio/staturstics/tools/test-geometry.mjs
+node --experimental-default-type=module portfolio/staturstics/tools/test-experiments.mjs
 ```
 
 ## Export a printable die
@@ -82,6 +105,8 @@ second.
 |---|---|
 | `index.html`, `style.css` | page |
 | `app.js` | controls, worker pool, charts, 3D replay |
+| `basins.js` | spherical visualization of the geometric probabilities |
+| `comparison.js`, `experiments.js` | comparison charts, physical roll logs, storage and CSV export |
 | `worker.js` | Web Worker that loads MuJoCo and runs batches |
 | `sim-core.js` | geometry, MJCF, throws, settling, statistics (shared by browser and Node) |
 | `data/` | results of the original Python study |

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { exportPrismSTL, prismSTLFilename, DEFAULT_PARAMS, EQUILATERAL_HEIGHT, shapeGeometry } from '../sim-core.js';
+import { exportPrismSTL, prismSTLFilename, DEFAULT_PARAMS, EQUILATERAL_HEIGHT, GEOMETRIC_SOLUTION, shapeGeometry } from '../sim-core.js';
 
 const near=(a,b,tol=1e-5)=>assert.ok(Math.abs(a-b)<=tol,`${a} != ${b}`);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -53,5 +53,11 @@ for(const a of [.25,.730,2.5]){
   }
 }
 assert.throws(()=>exportPrismSTL(0,DEFAULT_PARAMS));
+const {aspect,height}=GEOMETRIC_SOLUTION;
+const solutionParams={...DEFAULT_PARAMS,height_ratio:height};
+inspect(aspect,solutionParams);
+assert.equal(prismSTLFilename(aspect,solutionParams),'Staturstics-w16mm-Lw0.871559-hw0.400213.stl');
+assert.equal(prismSTLFilename(.624,DEFAULT_PARAMS),'Staturstics-w16mm-Lw0.624-hw0.866.stl');
+assert.equal(prismSTLFilename(.8123,{...DEFAULT_PARAMS,height_ratio:.55555}),'Staturstics-w16mm-Lw0.8123-hw0.55555.stl');
 assert.equal(prismSTLFilename(.730,{...DEFAULT_PARAMS,height_ratio:.46}),'Staturstics-w16mm-Lw0.730-hw0.460.stl');
-console.log('36 STL geometries passed: 8 facets, closed oriented edges, exact mm dimensions, flat base, positive expected solid volume.');
+console.log('37 STL geometries passed: 8 facets, closed oriented edges, exact mm dimensions, flat base, positive expected solid volume.');

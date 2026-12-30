@@ -3,57 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Staturstics: prism dice simulator</title>
-  <meta name="description" content="Roll a triangular-prism die thousands of times in a rigid-body physics simulation, right in your browser, and see how its shape sets the odds of each face.">
-  <link rel="stylesheet" href="style.css?v=stl-1">
+  <title>Staturstics · Prism dice</title>
+  <meta name="description" content="Design a triangular prism for a target distribution, compare geometric predictions with rigid-body simulations, then record rolls of a printed die.">
+  <link rel="stylesheet" href="style.css?v=theory-1">
 </head>
-<body>
+<body class="designer">
   <header>
-    <a class="back" href="../">← back</a>
-    <h1>Staturstics</h1>
-    <p class="lede">Design a five-sided die by adjusting its geometry, then test the landing probabilities with real rigid-body physics in your browser.</p>
-    <div class="mode-row">
-      <label for="mode">Experiment</label>
-      <select id="mode"><option value="binomial" selected>Binomial die · 1 : 4 : 6 : 4 : 1</option><option value="fair">Fair d5 · original study</option></select>
+    <a class="back" href="../">← Back</a>
+    <div class="heading-row">
+      <h1>Staturstics</h1>
+      <div class="mode-row">
+        <label for="mode">Experiment</label>
+        <select id="mode"><option value="binomial" selected>Binomial die · 1 : 4 : 6 : 4 : 1</option><option value="fair">Fair d5 · original study</option></select>
+      </div>
     </div>
   </header>
 
   <main>
     <section class="card controls">
-      <h2>Your die</h2>
-      <div class="die-row">
-        <canvas id="die-preview" width="220" height="160" aria-label="Preview of the die shape"></canvas>
-        <div class="die-fields">
-          <label for="aspect" id="length-label">Prism length ÷ triangle base (L/w)</label>
-          <span class="hint" id="length-hint">Controls the triangular end-face probabilities.</span>
-          <div class="slider-row">
-            <input type="range" id="aspect-range" min="0.25" max="2.5" step="0.001" value="0.730" aria-label="Prism length divided by triangle base">
-            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.730">
-          </div>
-          <div id="height-control">
-            <label for="height">Triangle height ÷ base (h/w)</label>
-            <span class="hint">Controls the balance between the rectangular base and the two slopes.</span>
-            <div class="slider-row">
-              <input type="range" id="height-range" min="0.2" max="1.5" step="0.001" value="0.46" aria-label="Triangle height divided by base">
-              <input type="number" id="height" min="0.2" max="1.5" step="0.001" value="0.46">
-            </div>
-          </div>
-          <p class="dims" id="dims"></p>
-          <div class="geometry-actions">
-            <button id="reset-geometry" type="button">Reset geometry</button>
-            <button id="download-stl" type="button" aria-describedby="export-note">Download STL</button>
-          </div>
-          <p id="export-note" class="hint export-note">Solid, unmarked prism at the displayed dimensions (mm), base on the print bed.</p>
-          <p id="export-status" class="hint" role="status"></p>
-          <label for="variant">Table and throw</label>
-          <select id="variant"></select>
-        </div>
+      <div class="heading-row">
+        <h2>Die geometry</h2>
+        <button id="reset-view" type="button" class="link-btn">Reset view</button>
       </div>
+      <div id="models" tabindex="0" role="group" aria-label="Drag the models or use the arrow keys to rotate. Home resets the view.">
+        <figure><canvas id="die-preview" width="220" height="160" aria-label="Prism with labeled faces"></canvas><figcaption>Prism</figcaption></figure>
+        <figure id="basin-figure"><canvas id="basins" width="220" height="160" aria-label="Gravity directions colored by resting face"></canvas><figcaption>Orientation basins</figcaption></figure>
+      </div>
+      <p class="hint model-hint" id="model-hint">Drag to rotate. Each region’s share of the sphere gives that face’s probability.</p>
+      <div class="die-fields">
+        <div class="slider-row">
+          <label for="aspect" id="length-label">Length / width (L/w)</label>
+          <input type="range" id="aspect-range" min="0.25" max="2.5" step="0.001" aria-label="Prism length divided by triangle base">
+          <input type="number" id="aspect" min="0.25" max="2.5" step="0.000001">
+        </div>
+        <div class="slider-row" id="height-control">
+          <label for="height">Height / width (h/w)</label>
+          <input type="range" id="height-range" min="0.2" max="1.5" step="0.001" aria-label="Triangle height divided by base">
+          <input type="number" id="height" min="0.2" max="1.5" step="0.000001">
+        </div>
+        <div class="slider-row width-row">
+          <label for="p-side_mm">Base width (mm)</label>
+          <input type="number" id="p-side_mm" step="0.001" min="4" max="60">
+        </div>
+        <p class="dims" id="dims"></p>
+        <div class="geometry-actions">
+          <button id="reset-geometry" type="button" class="primary">Solve for target</button>
+          <button id="pilot-geometry" type="button" title="Previous pilot ratios of 0.730 and 0.460">Pilot shape</button>
+          <button id="download-stl" type="button" aria-describedby="export-note">Download STL</button>
+        </div>
+        <p id="export-note" class="hint">Unmarked solid in mm, base flat on the print bed.</p>
+        <p id="export-status" class="hint" role="status"></p>
+        <label id="saved-row" hidden>Saved shapes <select id="saved-shapes"></select></label>
+      </div>
+    </section>
 
+    <section class="card result" id="result-card">
+      <div class="heading-row">
+        <h2 id="results-title">Landing probabilities</h2>
+        <button id="export-csv" type="button" class="link-btn">Download CSV</button>
+      </div>
+      <div class="headline" id="headline"></div>
+      <div id="binomial-results"></div>
+      <svg id="face-chart" class="chart" hidden viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
+      <p class="hint" id="compare"></p>
+      <details id="uncertainty" hidden>
+        <summary>Confidence intervals and fit</summary>
+        <div id="intervals"></div>
+      </details>
+      <details id="theory-note">
+        <summary>How the geometry predicts a roll</summary>
+        <p>Imagine looking out from the die’s center of mass. A face that fills 1/16 of your view over the whole sphere has a 6.25% chance of landing down. For this uniform prism, every face is stable and every vertex is unstable.</p>
+        <p>With uniform initial orientations and negligible momentum, the probability is the face’s solid angle divided by 4π. The solver adjusts both ratios to match one end and the base. Symmetry and normalization fix the other faces.</p>
+        <p>Momentum can carry the die across a boundary. Compare the simulation and printed rolls below. <a href="https://doi.org/10.1145/3731203">Baktash et al. (2025), §2.4.1</a></p>
+      </details>
+    </section>
+
+    <section class="card physics">
+      <h2>Rigid-body simulation</h2>
+      <div class="preset"><label for="variant">Table and throw</label><select id="variant"></select></div>
       <details>
         <summary>Physics settings</summary>
         <div class="grid">
-          <label>Triangle base width (mm)<input type="number" id="p-side_mm" step="0.5" min="4" max="60"></label>
           <label>Density (kg/m³)<input type="number" id="p-density" step="50" min="100" max="20000"></label>
           <label>Sliding friction μ<input type="number" id="p-mu_slide" step="0.05" min="0" max="2"></label>
           <label>Contact damping ratio<input type="number" id="p-dampratio" step="0.05" min="0.05" max="2"></label>
@@ -62,8 +92,7 @@
           <label>Downward speed (m/s), min–max<span class="pair"><input type="number" id="p-v_down-0" step="0.1" min="0"><input type="number" id="p-v_down-1" step="0.1" min="0"></span></label>
           <label>Spin (rad/s), min–max<span class="pair"><input type="number" id="p-omega-0" step="1" min="0"><input type="number" id="p-omega-1" step="1" min="0"></span></label>
         </div>
-        <p class="hint">Damping ratio sets the bounce: 0.15 is bouncy (e≈0.72), 0.35 is the baseline (e≈0.43), 0.6 is a dead table (e≈0.24).
-          Picking a preset above fills these in; editing one marks the run as custom.</p>
+        <p class="hint">Damping affects bounce. 0.15 is bouncy (e≈0.72), 0.35 is the baseline (e≈0.43), 0.6 is a dead table (e≈0.24).</p>
       </details>
 
       <div class="run-row">
@@ -83,12 +112,21 @@
       <p class="status" id="status" role="status"></p>
     </section>
 
-    <section class="card result" id="result-card">
-      <h2>Results</h2>
-      <div class="headline" id="headline"><p class="muted">Press Roll to start. Results update live as dice settle.</p></div>
-      <div id="binomial-results"></div>
-      <svg id="face-chart" class="chart" hidden viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
-      <p class="hint" id="compare"></p>
+    <section class="card" id="physical">
+      <div class="heading-row"><h2>Physical rolls</h2><output id="physical-total" aria-live="polite">0 rolls</output></div>
+      <p class="hint">Mark the printed faces A–E to match the preview. Tap the face that lands <strong>down</strong>, or enter totals.</p>
+      <div id="tally"></div>
+      <div class="tally-actions">
+        <button id="undo" type="button" disabled>Undo</button>
+        <button id="edit-counts" type="button">Enter totals</button>
+        <button id="clear-counts" type="button" disabled>Clear rolls</button>
+      </div>
+      <form id="counts-form" hidden>
+        <fieldset><legend>Replace counts for this shape</legend><div id="count-fields"></div></fieldset>
+        <button class="primary" type="submit">Save totals</button>
+        <button type="button" id="cancel-counts">Cancel</button>
+      </form>
+      <p class="hint" id="save-note" role="status"></p>
     </section>
 
     <section class="card watch-card" id="watch-card" hidden>
@@ -98,8 +136,8 @@
     </section>
 
     <section class="card" id="binomial-search">
-      <h2>Explore nearby geometries</h2>
-      <p class="hint">Run a 3 × 3 grid around the two slider values. The table ranks candidates by their Pearson discrepancy from the target. Select a measured cell to set both sliders, then run fresh, higher-count rolls for validation.</p>
+      <h2>Search nearby shapes with MuJoCo</h2>
+      <p class="hint">Run a 3 × 3 grid around the two slider values. Lower Pearson discrepancy means a closer fit to the target. Select a shape and test it with fresh rolls.</p>
       <div class="run-row">
         <label for="grid-rolls">Rolls per shape</label>
         <select id="grid-rolls"><option selected>500</option><option>1000</option><option>2000</option></select>
@@ -139,22 +177,22 @@
     </section>
 
     <section class="card about">
-      <h2>What's under the hood</h2>
-      <p>Every roll is a full rigid-body simulation in <a href="https://mujoco.org/">MuJoCo</a> 4.2, compiled to WebAssembly and
-        running on your own computer, split across your processor's cores. Nothing is sent to a server.</p>
+      <h2>Model assumptions</h2>
+      <p>Simulated rolls use <a href="https://mujoco.org/">MuJoCo</a> 4.2, compiled to WebAssembly and
+        running on your own computer, split across your processor's cores. Roll data stay in your browser.</p>
       <ul>
         <li><b>Die:</b> right prism with an isosceles-triangle cross-section, 2 triangular ends (A/E), 2 equal sloping rectangles (B/D) and a rectangular base (C), uniform density. The original study fixes the triangle to equilateral.</li>
         <li><b>Contact:</b> soft contacts with sliding, torsional and rolling friction; time step 0.5 ms with the implicit-fast integrator.</li>
-        <li><b>Throw:</b> random orientation, dropped 5–15 cm, 0.3–1 m/s sideways, 0–0.5 m/s down, 5–30 rad/s of spin about a random axis.</li>
+        <li><b>Baseline throw</b> · random orientation, dropped 5–15 cm, 0.3–1 m/s sideways, 0–0.5 m/s down, 5–30 rad/s of spin about a random axis.</li>
         <li><b>Result:</b> once the die stops moving for a quarter second, the face pointing most nearly straight down. Rolls that never stop within 6 s, or come to rest more than 5° off a face, are counted separately.</li>
         <li><b>Intervals:</b> 95% Wilson score intervals. The paired faces are checked for symmetry; the binomial mode also reports Pearson goodness-of-fit against the five target probabilities.</li>
       </ul>
-      <p>The original fair-d5 reference data apply only to equilateral prisms under the study's conditions. In binomial mode the solid-angle estimate is a geometric starting point, not a rigid-body prediction. Independently validate any geometry selected using noisy calibration trials.</p>
+      <p>The original fair-d5 data apply only to equilateral prisms under the study’s conditions. A printed die’s mass distribution, edge finish and table can change its behavior. Validate any shape tuned on simulated rolls with fresh trials.</p>
     </section>
   </main>
 
-  <footer><p>Physics by MuJoCo (Apache 2.0). Simulation and page: hyperfluid.systems.</p></footer>
+  <footer><p>Physics by MuJoCo (Apache 2.0) · Staturstics</p></footer>
 
-  <script type="module" src="app.js?v=stl-1"></script>
+  <script type="module" src="app.js?v=theory-1"></script>
 </body>
 </html>

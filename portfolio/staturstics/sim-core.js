@@ -175,7 +175,9 @@ export function exportPrismSTL(aspect, params) {
 export function prismSTLFilename(aspect, params) {
   const h = params.height_ratio ?? EQUILATERAL_HEIGHT;
   const w = Number(params.side_mm.toFixed(3));
-  return `Staturstics-w${w}mm-Lw${aspect.toFixed(3)}-hw${h.toFixed(3)}.stl`;
+  const ratio = x => params.height_ratio == null ? x.toFixed(3)
+    : x.toFixed(6).replace(/(\.\d{3}\d*?)0+$/, '$1');
+  return `Staturstics-w${w}mm-Lw${ratio(aspect)}-hw${ratio(h)}.stl`;
 }
 
 /** Fraction of the sphere each face subtends from the centroid. */
@@ -210,6 +212,43 @@ export function solidAngleEnd(aspect) {
   const sa = solidAngleFractions(g.verts, g.normals);
   return sa[0] + sa[1];
 }
+
+/** Quasistatic probabilities in A–E order for uniformly random orientations.
+ * For this homogeneous prism every face is stable and every vertex unstable.
+ * Hence the attraction basins are the faces' solid angles (Baktash et al.,
+ * Putting Rigid Bodies to Rest, §2.4.1). Overall scale cancels.
+ */
+export function geometricProbabilities(aspect, heightRatio) {
+  if (![aspect, heightRatio].every(r => Number.isFinite(r) && r > 0)) {
+    throw new RangeError('Prism ratios must be positive finite numbers.');
+  }
+  const { verts, normals } = makeTriPrism(aspect, 1, heightRatio);
+  const p = solidAngleFractions(verts, normals);
+  return BINOMIAL_ORDER.map(i => p[i]);
+}
+
+/** Symmetry and normalization leave two constraints: an end (A) and the base (C). */
+export function solveBinomialGeometry() {
+  // For the rectangular base, with x = L/w and z = 2h/(3w), we have
+  // tan(π P(C)) = x / (z sqrt(1 + x² + z²)). Solve for z² at fixed P(C)
+  // and bisect in x, since P(A) decreases along this contour.
+  const cot = 1 / Math.tan(Math.PI * BINOMIAL_TARGET[2]);
+  let lo = 0.25, hi = 2.5;
+  for (let i = 0; i < 55; i++) {
+    const aspect = (lo + hi) / 2;
+    const a = 1 + aspect * aspect, b = aspect * cot;
+    const height = 1.5 * Math.sqrt(2 * b * b / (a + Math.hypot(a, 2 * b)));
+    if (height < 0.2) { lo = aspect; continue; }
+    if (height > 1.5) { hi = aspect; continue; }
+    const p = geometricProbabilities(aspect, height);
+    if (p.every((v, j) => Math.abs(v - BINOMIAL_TARGET[j]) < 1e-15)) return { aspect, height };
+    if (p[0] > BINOMIAL_TARGET[0]) lo = aspect;
+    else hi = aspect;
+  }
+  throw new Error('No geometric solution found within the prism ratio limits.');
+}
+
+export const GEOMETRIC_SOLUTION = Object.freeze(solveBinomialGeometry());
 
 // --------------------------------------------------------------------------
 // Model construction (same MJCF as build_xml in dice_sim.py)
