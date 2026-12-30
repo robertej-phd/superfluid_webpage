@@ -11,8 +11,11 @@
   <header>
     <a class="back" href="../">← back</a>
     <h1>Staturstics</h1>
-    <p class="lede">How long does a triangular-prism die have to be before all five faces come up equally often?
-      Shape a die, throw it thousands of times in a real rigid-body physics engine running in your browser, and watch the odds settle.</p>
+    <p class="lede">Design a five-sided die by adjusting its geometry, then test the landing probabilities with real rigid-body physics in your browser.</p>
+    <div class="mode-row">
+      <label for="mode">Experiment</label>
+      <select id="mode"><option value="binomial" selected>Binomial die · 1 : 4 : 6 : 4 : 1</option><option value="fair">Fair d5 · original study</option></select>
+    </div>
   </header>
 
   <main>
@@ -21,14 +24,22 @@
       <div class="die-row">
         <canvas id="die-preview" width="220" height="160" aria-label="Preview of the die shape"></canvas>
         <div class="die-fields">
-          <label for="aspect">Length ÷ side (L/s)
-            <span class="hint">0.624 is the fair point found by the original study</span>
-          </label>
+          <label for="aspect" id="length-label">Prism length ÷ triangle base (L/w)</label>
+          <span class="hint" id="length-hint">Controls the triangular end-face probabilities.</span>
           <div class="slider-row">
-            <input type="range" id="aspect-range" min="-1.386" max="0.916" step="0.001" value="-0.472">
-            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.624">
+            <input type="range" id="aspect-range" min="0.25" max="2.5" step="0.001" value="0.872" aria-label="Prism length divided by triangle base">
+            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.872">
+          </div>
+          <div id="height-control">
+            <label for="height">Triangle height ÷ base (h/w)</label>
+            <span class="hint">Controls the balance between the rectangular base and the two slopes.</span>
+            <div class="slider-row">
+              <input type="range" id="height-range" min="0.2" max="1.5" step="0.001" value="0.4" aria-label="Triangle height divided by base">
+              <input type="number" id="height" min="0.2" max="1.5" step="0.001" value="0.4">
+            </div>
           </div>
           <p class="dims" id="dims"></p>
+          <button id="reset-geometry" type="button">Reset geometry</button>
           <label for="variant">Table and throw</label>
           <select id="variant"></select>
         </div>
@@ -37,7 +48,7 @@
       <details>
         <summary>Physics settings</summary>
         <div class="grid">
-          <label>Triangle side (mm)<input type="number" id="p-side_mm" step="0.5" min="4" max="60"></label>
+          <label>Triangle base width (mm)<input type="number" id="p-side_mm" step="0.5" min="4" max="60"></label>
           <label>Density (kg/m³)<input type="number" id="p-density" step="50" min="100" max="20000"></label>
           <label>Sliding friction μ<input type="number" id="p-mu_slide" step="0.05" min="0" max="2"></label>
           <label>Contact damping ratio<input type="number" id="p-dampratio" step="0.05" min="0.05" max="2"></label>
@@ -70,6 +81,7 @@
     <section class="card result" id="result-card">
       <h2>Results</h2>
       <div class="headline" id="headline"><p class="muted">Press Roll to start. Results update live as dice settle.</p></div>
+      <div id="binomial-results"></div>
       <svg id="face-chart" class="chart" viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
       <p class="hint" id="compare"></p>
     </section>
@@ -80,7 +92,18 @@
       <p class="status" id="watch-status"></p>
     </section>
 
-    <section class="card">
+    <section class="card" id="binomial-search">
+      <h2>Explore nearby geometries</h2>
+      <p class="hint">Run a 3 × 3 grid around the two slider values. The table ranks candidates by their Pearson discrepancy from the target. Select a measured cell to set both sliders, then run fresh, higher-count rolls for validation.</p>
+      <div class="run-row">
+        <label for="grid-rolls">Rolls per shape</label>
+        <select id="grid-rolls"><option selected>500</option><option>1000</option><option>2000</option></select>
+        <button id="grid-run" disabled>Search nearby (9 shapes)</button>
+      </div>
+      <div id="grid-results" class="grid-results" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="fair-sweep" hidden>
       <h2>Face odds vs length</h2>
       <p class="hint">Points with error bars are the original 240,000-roll study (10,000 rolls per length). Dashed lines are the
         naive solid-angle model. Your browser runs are added in solid colour.</p>
@@ -100,7 +123,7 @@
       </details>
     </section>
 
-    <section class="card">
+    <section class="card" id="fair-sensitivity" hidden>
       <h2>How much does the table matter?</h2>
       <p class="hint">Chance of landing on either end at L/s = 0.62 under different tables and throws (study, 10,000 rolls each).
         A fair d5 needs 0.40. Run the same seven conditions at your current length to add your own.</p>
@@ -115,14 +138,13 @@
       <p>Every roll is a full rigid-body simulation in <a href="https://mujoco.org/">MuJoCo</a> 4.2, compiled to WebAssembly and
         running on your own computer, split across your processor's cores. Nothing is sent to a server.</p>
       <ul>
-        <li><b>Die:</b> right prism with an equilateral-triangle cross-section, 2 triangular ends and 3 rectangular sides, uniform density.</li>
+        <li><b>Die:</b> right prism with an isosceles-triangle cross-section, 2 triangular ends (A/E), 2 equal sloping rectangles (B/D) and a rectangular base (C), uniform density. The original study fixes the triangle to equilateral.</li>
         <li><b>Contact:</b> soft contacts with sliding, torsional and rolling friction; time step 0.5 ms with the implicit-fast integrator.</li>
         <li><b>Throw:</b> random orientation, dropped 5–15 cm, 0.3–1 m/s sideways, 0–0.5 m/s down, 5–30 rad/s of spin about a random axis.</li>
         <li><b>Result:</b> once the die stops moving for a quarter second, the face pointing most nearly straight down. Rolls that never stop within 6 s, or come to rest more than 5° off a face, are counted separately.</li>
-        <li><b>Intervals:</b> 95% Wilson score intervals. The two ends and the three sides are checked against each other with a chi-square test.</li>
+        <li><b>Intervals:</b> 95% Wilson score intervals. The paired faces are checked for symmetry; the binomial mode also reports Pearson goodness-of-fit against the five target probabilities.</li>
       </ul>
-      <p>Your exact numbers will differ from the study's by ordinary sampling noise only: the model, engine and throw distribution are the same,
-        but the random numbers are drawn differently.</p>
+      <p>The original fair-d5 reference data apply only to equilateral prisms under the study's conditions. In binomial mode the solid-angle estimate is a geometric starting point, not a rigid-body prediction. Independently validate any geometry selected using noisy calibration trials.</p>
     </section>
   </main>
 

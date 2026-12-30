@@ -108,3 +108,43 @@ footer { color: var(--muted); font-size: 13px; padding-bottom: 30px; }
   .card { padding: 14px; }
   #die-preview { width: 100%; height: auto; }
 }
+
+/* Geometry design and target comparison */
+[hidden] { display: none !important; }
+.mode-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.mode-row label { font-weight: 400; }
+#height-control { margin-top: 12px; }
+#reset-geometry { font-size: 13px; padding: 5px 10px; margin-bottom: 5px; border-color: #ccc; }
+.prob-legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--muted); margin:12px 0; }
+.prob-legend span { display:flex; align-items:center; gap:5px; }
+.prob-legend i { display:inline-block; width:13px; height:12px; }
+.legend-measured { background:#2a6fdb; border-radius:2px; }
+.legend-target { border-left:3px solid #2e9d4f; }
+.legend-solid { border-left:2px dashed #777; }
+.prob-table { display:grid; grid-template-columns: minmax(38px,0.6fr) minmax(75px,3fr) minmax(60px,1fr) minmax(74px,1.6fr); column-gap:10px; align-items:center; row-gap:8px; }
+.prob-heading { font-size:12px; font-weight:500; color:var(--muted); }
+.prob-face, .prob-number { font-size:14px; font-weight:400; font-variant-numeric:tabular-nums; }
+.prob-face small, .prob-number small { display:block; font-size:11px; font-weight:300; color:var(--muted); }
+.prob-track { background:#f0f0f0; position:relative; height:25px; border-radius:2px; }
+.prob-bar { display:block; height:100%; border-radius:2px; opacity:.8; }
+.prob-bar.end { background:#2a6fdb; }
+.prob-bar.slope { background:#e0782b; }
+.prob-bar.base { background:#0d9488; }
+.prob-target,.prob-solid { position:absolute; top:0; height:100%; border-left:2px solid #2e9d4f; z-index:2; }
+.prob-solid { border-left:2px dashed #777; top:-2px; height:29px; }
+.prob-ci { position:absolute; top:50%; border-top:1px solid #222; }
+.prob-ci::before,.prob-ci::after { content:""; position:absolute; width:1px; height:8px; top:-4px; background:#222; }
+.prob-ci::before { left:0; } .prob-ci::after { right:0; }
+.grid-results { margin-top:10px; }
+.search-table { border-collapse:collapse; width:100%; text-align:center; font-size:13px; }
+.search-table th,.search-table td { padding:5px 3px; border-bottom:1px solid var(--line); }
+.search-table th { font-weight:500; }
+.candidate { width:100%; padding:7px 3px; font-size:13px; border-color:#ddd; }
+.candidate small { display:block; font-size:10px; color:var(--muted); }
+.candidate.best { background:#eaf6ec; border-color:#2e9d4f; }
+@media(max-width:520px) {
+ .prob-table { column-gap:5px; grid-template-columns: 36px minmax(56px,1fr) 58px 78px; }
+ .prob-heading,.prob-face small,.prob-number small { font-size:10px; }
+ .prob-face,.prob-number { font-size:12px; }
+ .candidate {font-size:12px;}
+}

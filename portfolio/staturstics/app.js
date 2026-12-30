@@ -1,6 +1,7 @@
 import {
   DEFAULT_PARAMS, SENS_VARIANTS, FACE_LABELS, shapeGeometry, solidAngleEnd,
-  summarize, fitCrossing, geomspace, makeTriPrism,
+  summarize, fitCrossing, geomspace, solidAngleFractions, EQUILATERAL_HEIGHT,
+  BINOMIAL_ORDER, BINOMIAL_LABELS, BINOMIAL_TARGET, binomialFit,
 } from './sim-core.js';
 
 // ==========================================================================
@@ -53,7 +54,12 @@ function parseCsv(text) {
 const state = {
   params: clone(DEFAULT_PARAMS),
   variant: 'baseline',
-  aspect: 0.624,
+  mode: 'binomial',
+  aspect: 0.872,
+  height: 0.400,
+  fairAspect: 0.624,
+  binomialAspect: 0.872,
+  grid: null,
   study: null,          // rows of sweep_results.csv
   studyCross: null,     // crossings.json
   studySens: null,      // rows of sensitivity csv
@@ -75,6 +81,7 @@ let queue = [];
 let jobToken = 0;
 let readyCount = 0;
 const pending = new Map();
+const cancellations = new Set();
 let msgId = 0;
 
 function startPool() {
@@ -119,6 +126,8 @@ function pump() {
 function runRolls(aspect, rolls, params, onUpdate) {
   const token = jobToken;
   return new Promise((resolve) => {
+    const cancel = () => resolve(null);
+    cancellations.add(cancel);
     const counts = [0, 0, 0, 0, 0];
     let doneRolls = 0, unsettled = 0, cocked = 0, nBatches = 0, landed = 0;
     const base = randomSeed();
@@ -137,7 +146,7 @@ function runRolls(aspect, rolls, params, onUpdate) {
           const row = summarize(aspect, counts, doneRolls, unsettled, cocked, params);
           const finished = landed === nBatches;
           onUpdate(row, doneRolls / rolls, finished);
-          if (finished) resolve(row);
+          if (finished) { cancellations.delete(cancel); resolve(row); }
         },
       });
     }
@@ -147,7 +156,11 @@ function runRolls(aspect, rolls, params, onUpdate) {
 
 function cancelAll() {
   jobToken++;
-  queue = [];
+  // Resolve cancelled batch promises; stale worker replies are ignored by token.
+  for (const cancel of cancellations) cancel();
+  cancellations.clear();
+  const records = queue.filter(task => task.msg.type === 'record');
+  queue = records;
 }
 
 function recordOne(aspect, params) {
@@ -207,16 +220,76 @@ function variantLabel() {
   return SENS_VARIANTS.find((x) => x.key === state.variant).name;
 }
 
-function setAspect(a, from) {
-  a = Math.min(2.5, Math.max(0.25, a));
-  state.aspect = a;
-  if (from !== 'number') $('aspect').value = a.toFixed(3);
-  if (from !== 'range') $('aspect-range').value = Math.log(a).toFixed(3);
+const pct = (x) => Number.isFinite(x) ? (100*x).toFixed(2) + '%' : '—';
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const ratio = (v, lo, hi) => +clamp(v, lo, hi).toFixed(3);
+const isBinomial = () => state.mode === 'binomial';
+const BINOMIAL_FACE_NAMES = ['A', 'E', 'B', 'C', 'D'];
+function geometryParams() {
+  return isBinomial() ? { ...state.params, height_ratio: state.height } : clone(state.params);
+}
+
+function setAspect(value) {
+  if (!Number.isFinite(value)) return;
+  state.aspect = ratio(value, 0.25, 2.5);
+  if (isBinomial()) state.binomialAspect = state.aspect; else state.fairAspect = state.aspect;
+  refreshGeometry();
+}
+
+function setHeight(value) {
+  if (!Number.isFinite(value)) return;
+  state.height = ratio(value, 0.2, 1.5);
+  refreshGeometry();
+}
+
+function resetGeometry() {
+  if (isBinomial()) { state.height = 0.400; setAspect(0.872); }
+  else setAspect(0.624);
+}
+
+function refreshGeometry() {
+  $('aspect').value = state.aspect.toFixed(3);
+  $('aspect-range').value = state.aspect;
+  $('height').value = state.height.toFixed(3);
+  $('height-range').value = state.height;
   const s = state.params.side_mm;
-  $('dims').textContent = `For a ${fmt(s, 1)} mm triangle that is a ${fmt(a * s, 1)} mm long prism. ` +
-    `Solid-angle model: P(either end) = ${fmt(solidAngleEnd(a))}.`;
+  if (isBinomial()) {
+    const apex = 2 * Math.atan(0.5 / state.height) * 180 / Math.PI;
+    $('dims').textContent = 'Base ' + fmt(s,1) + ' mm · length ' + fmt(state.aspect*s,2) +
+      ' mm · height ' + fmt(state.height*s,2) + ' mm · apex ' + fmt(apex,1) + '°.';
+    state.lastRow = null;
+    drawBinomialResult(null, geometryParams());
+  } else {
+    $('dims').textContent = 'For a ' + fmt(s,1) + ' mm triangle that is a ' + fmt(state.aspect*s,1) +
+      ' mm long prism. Solid-angle model: P(either end) = ' + fmt(solidAngleEnd(state.aspect)) + '.';
+    drawSweepChart();
+  }
   drawPreview();
-  drawSweepChart();
+}
+
+function switchMode(mode) {
+  state.mode = mode;
+  const bin = isBinomial();
+  state.aspect = bin ? state.binomialAspect : state.fairAspect;
+  $('mode').value = mode;
+  $('height-control').hidden = !bin;
+  $('binomial-results').hidden = !bin;
+  $('binomial-search').hidden = !bin;
+  $('face-chart').hidden = bin;
+  $('fair-sweep').hidden = bin;
+  $('fair-sensitivity').hidden = bin;
+  $('length-label').textContent = bin ? 'Prism length ÷ triangle base (L/w)' : 'Prism length ÷ triangle side (L/s)';
+  $('length-hint').textContent = bin ? 'Controls the balance between the ends and the rectangular faces.' : '0.624 is the fair point found by the original study.';
+  $('headline').textContent = 'Press Roll to start. Results update live as dice settle.';
+  $('compare').textContent = '';
+  $('face-chart').innerHTML = '';
+  $('watch-card').hidden = true;
+  state.lastRow = null;
+  refreshGeometry();
+  setProgress(0);
+  setBusy(false);
+  if (readyCount) setStatus('Physics engine ready.');
+  if (bin) renderGrid();
 }
 
 function initControls() {
@@ -238,17 +311,19 @@ function initControls() {
     sel.value = state.variant;
     setAspect(state.aspect);
   }));
-  $('aspect-range').addEventListener('input', (e) => setAspect(Math.exp(Number(e.target.value)), 'range'));
-  $('aspect').addEventListener('change', (e) => {
-    const a = Number(e.target.value);
-    if (Number.isFinite(a)) setAspect(a, 'number');
-  });
+  $('mode').addEventListener('change', e => switchMode(e.target.value));
+  $('aspect-range').addEventListener('input', e => setAspect(Number(e.target.value)));
+  $('aspect').addEventListener('change', e => setAspect(Number(e.target.value)));
+  $('height-range').addEventListener('input', e => setHeight(Number(e.target.value)));
+  $('height').addEventListener('change', e => setHeight(Number(e.target.value)));
+  $('reset-geometry').addEventListener('click', resetGeometry);
+  $('grid-run').addEventListener('click', runGrid);
   $('run').addEventListener('click', runSingle);
   $('stop').addEventListener('click', stopRun);
   $('watch').addEventListener('click', watchRoll);
   $('sweep-run').addEventListener('click', runSweep);
   $('sens-run').addEventListener('click', runSensitivity);
-  setAspect(state.aspect);
+  switchMode(state.mode);
 }
 
 function onEngineReady() {
@@ -262,8 +337,12 @@ function setBusy(b) {
   $('run').disabled = b || readyCount === 0;
   $('sweep-run').disabled = b || readyCount === 0;
   $('sens-run').disabled = b || readyCount === 0;
-  $('watch').disabled = readyCount === 0;
+  $('watch').disabled = b || readyCount === 0;
+  $('grid-run').disabled = b || readyCount === 0;
   $('stop').disabled = !b;
+  for (const id of ['mode','aspect','aspect-range','height','height-range','variant','reset-geometry','rolls','grid-rolls','sw-min','sw-max','sw-n','sw-rolls','sens-rolls']) $(id).disabled = b;
+  document.querySelectorAll('[id^="p-"]').forEach(el => { el.disabled = b; });
+  document.querySelectorAll('#grid-results button').forEach(el => { el.disabled = b; });
 }
 
 function setStatus(t) { $('status').textContent = t; }
@@ -319,10 +398,11 @@ async function loadStudy() {
 async function runSingle() {
   cancelAll();
   setBusy(true);
-  const aspect = state.aspect, rolls = Number($('rolls').value), params = clone(state.params);
-  const label = variantLabel();
+  const aspect = state.aspect, rolls = Number($('rolls').value), params = geometryParams();
+  const label = variantLabel(), token = jobToken, bin = isBinomial();
+  if (bin) drawBinomialResult(null, params);
   const t0 = performance.now();
-  setStatus(`Rolling ${rolls.toLocaleString()} dice at L/s = ${fmt(aspect)} (${label})…`);
+  setStatus(`Rolling ${rolls.toLocaleString()} dice at ${bin ? 'L/w = ' + fmt(aspect) + ', h/w = ' + fmt(params.height_ratio) : 'L/s = ' + fmt(aspect)} (${label})…`);
   const row = await runRolls(aspect, rolls, params, (r, frac, finished) => {
     setProgress(frac);
     state.lastRow = { row: r, params, label };
@@ -330,14 +410,18 @@ async function runSingle() {
     const rate = r.rolls / ((performance.now() - t0) / 1000);
     if (!finished) setStatus(`${r.rolls.toLocaleString()} of ${rolls.toLocaleString()} rolls · ${rate.toFixed(0)} rolls/s`);
   });
+  if (!row || token !== jobToken) return;
   const secs = (performance.now() - t0) / 1000;
-  setStatus(`Done: ${row.rolls.toLocaleString()} rolls in ${secs.toFixed(0)} s (${(row.rolls / secs).toFixed(0)} rolls/s).`);
-  state.browserPoints.push({ aspect, row, baseline: isBaseline(params), label });
-  drawSweepChart();
+  setStatus(`Done: ${row.rolls.toLocaleString()} rolls in ${secs.toFixed(0)} s (${(row.rolls / secs).toFixed(0)} rolls/s).` + (row.rolls < rolls ? ' Some batches failed.' : ''));
+  if (!bin) {
+    state.browserPoints.push({ aspect, row, baseline: isBaseline(params), label });
+    drawSweepChart();
+  }
   setBusy(false);
 }
 
 function showResult(r, params, label) {
+  if (params.height_ratio != null) { drawBinomialResult(r, params, label); return; }
   const fairIn = r.p_end_lo <= 0.4 && r.p_end_hi >= 0.4;
   let verdict;
   if (r.valid < 200) verdict = '<span class="verdict muted">Too few rolls to judge yet</span>';
@@ -360,6 +444,124 @@ function showResult(r, params, label) {
   if (r.unsettled || r.cocked) bits.push(`Left out: ${r.unsettled} never settled, ${r.cocked} came to rest cocked.`);
   $('compare').textContent = bits.join(' ');
   drawFaceChart(r, params);
+}
+
+
+/** Measured face fractions in the user's A–E order, with separate analytical and target markers. */
+function drawBinomialResult(row, params, label = variantLabel()) {
+  const g = shapeGeometry(state.aspect, params);
+  const solid = solidAngleFractions(g.verts, g.normals);
+  const fit = row && row.valid ? binomialFit(row) : null;
+  if (fit) {
+    $('headline').innerHTML =
+      '<div><div class="big">' + (fit.maxError * 100).toFixed(2) + ' <small>pp largest face error</small></div>' +
+      '<div class="hint">Pearson discrepancy / roll: ' + fmt(fit.loss,5) + '</div></div>' +
+      '<div><div>' + row.valid.toLocaleString() + ' valid rolls · fixed-target χ² = ' + fmt(fit.chi2,2) +
+      ' · p = ' + (fit.p < 0.001 ? fit.p.toExponential(2) : fmt(fit.p,3)) + '</div>' +
+      '<div class="hint">' + (row.valid < 200 ? 'Too few rolls for a useful comparison.' :
+        fit.p >= 0.05 ? 'Not inconsistent with the target at the 5% level.' : 'Results differ from the target at the 5% level.') +
+      ' Re-test tuned shapes with independent rolls.</div></div>';
+  } else {
+    $('headline').innerHTML = '<div><strong>Target: 1 : 4 : 6 : 4 : 1</strong><div class="hint">Adjust both ratios; roll to measure actual landing probabilities.</div></div>';
+  }
+  let html = '<div class="prob-legend"><span><i class="legend-measured"></i>Simulated</span>' +
+    '<span><i class="legend-target"></i>Target</span><span><i class="legend-solid"></i>Solid-angle estimate</span></div>' +
+    '<div class="prob-table"><div class="prob-heading">Face</div><div class="prob-heading">Probability (0–100%)</div><div class="prob-heading">Target</div><div class="prob-heading">Measured</div>';
+  BINOMIAL_ORDER.forEach((id,i) => {
+    const f = row?.faces[id], t = BINOMIAL_TARGET[i], model = solid[id];
+    const kind = (i === 0 || i === 4) ? 'end' : i === 2 ? 'base' : 'slope';
+    const desc = i === 2 ? 'base' : kind === 'end' ? 'end' : 'slope';
+    const meas = f && Number.isFinite(f.p) ? pct(f.p) : '—';
+    const tip = 'Face ' + BINOMIAL_LABELS[i] + ': target ' + pct(t) + '; solid angle ' + pct(model) + '; simulated ' + meas;
+    html += '<div class="prob-face"><b>' + BINOMIAL_LABELS[i] + '</b><small>' + desc + '</small></div>' +
+      '<div class="prob-track" title="' + tip + '" role="img" aria-label="' + tip + '">' +
+      (f && Number.isFinite(f.p) ? '<span class="prob-bar ' + kind + '" style="width:' + (f.p*100) + '%"></span>' +
+        '<span class="prob-ci" style="left:' + (f.lo*100) + '%;width:' + ((f.hi-f.lo)*100) + '%"></span>' : '') +
+      '<span class="prob-target" style="left:' + (t*100) + '%"></span>' +
+      '<span class="prob-solid" style="left:' + (model*100) + '%"></span></div>' +
+      '<div class="prob-number">' + pct(t) + '</div><div class="prob-number">' + meas +
+      (f && Number.isFinite(f.p) ? '<small>' + pct(f.lo) + '–' + pct(f.hi) + '</small>' :
+        '<small>model ' + pct(model) + '</small>') + '</div>';
+  });
+  html += '</div>';
+  $('binomial-results').innerHTML = html;
+  const bits = ['L/w = ' + fmt(state.aspect) + ', h/w = ' + fmt(params.height_ratio) + ', ' + label + '.'];
+  if (row && row.valid) {
+    bits.push('A/E combined: ' + pct(row.p_end) + ' (target 12.50%); C: ' + pct(row.faces[3].p) + ' (target 37.50%).');
+    bits.push('Pair symmetry p-values: A/E ' + fmt(row.chi2_p_ends,3) + ', B/D ' + fmt(row.chi2_p_slopes,3) + '.');
+  } else bits.push('Solid-angle markers are analytic estimates only; no rolls have been measured at these settings.');
+  if (row && (row.unsettled || row.cocked)) bits.push('Excluded: ' + row.unsettled + ' unsettled, ' + row.cocked + ' cocked.');
+  $('compare').textContent = bits.join(' ');
+}
+
+// ==========================================================================
+// Local 2-D search (in the browser, no server computation)
+// ==========================================================================
+
+function gridAround(v, lo, hi) {
+  const d = Math.min((hi-lo)/3, Math.max(0.025, v*0.15));
+  const center = clamp(v, lo+d, hi-d);
+  return [center-d, center, center+d].map(x => ratio(x,lo,hi));
+}
+
+function renderGrid() {
+  const out = $('grid-results'), grid = state.grid;
+  if (!grid) { out.textContent = 'No search yet.'; return; }
+  const complete = grid.cells.filter(c => c.row && c.row.valid && c.row.rolls === grid.rolls);
+  const best = complete.reduce((b,c) => !b || binomialFit(c.row).loss < binomialFit(b.row).loss ? c : b, null);
+  let html = '<p class="hint">Exploratory samples: ' + grid.rolls + ' rolls per shape · ' + grid.label + ' · base width ' +
+    fmt(grid.params.side_mm,1) + ' mm. Lower discrepancy is better. A highlighted candidate is not a validated optimum.</p>' +
+    '<table class="search-table"><thead><tr><th scope="col">h/w ↓ · L/w →</th>';
+  grid.lengths.forEach(v => { html += '<th scope="col">' + fmt(v) + '</th>'; });
+  html += '</tr></thead><tbody>';
+  grid.heights.forEach((h,j) => {
+    html += '<tr><th scope="row">' + fmt(h) + '</th>';
+    grid.lengths.forEach((l,i) => {
+      const k = j*grid.lengths.length+i, cell = grid.cells[k], r = cell.row;
+      if (r && r.valid && r.rolls === grid.rolls) {
+        html += '<td><button class="candidate' + (cell === best ? ' best' : '') + '" data-cell="' + k + '"' +
+          (state.busy ? ' disabled' : '') + ' title="Apply these geometry ratios">' + fmt(binomialFit(r).loss,4) +
+          '<small>' + (cell === best ? 'Best sampled' : 'Select') + '</small></button></td>';
+      } else html += '<td><span class="muted">' + (r ? r.rolls + '/' + grid.rolls : '—') + '</span></td>';
+    });
+    html += '</tr>';
+  });
+  out.innerHTML = html + '</tbody></table>';
+  out.querySelectorAll('button[data-cell]').forEach(button => button.addEventListener('click', () => {
+    const cell = grid.cells[Number(button.dataset.cell)];
+    if (state.busy || !isBinomial()) return;
+    state.height = cell.h;
+    setAspect(cell.l);
+    setStatus('Selected a sampled shape. Roll again to validate it using fresh throws and the current physics settings.');
+  }));
+}
+
+async function runGrid() {
+  if (!isBinomial() || state.busy) return;
+  cancelAll();
+  setBusy(true);
+  const token = jobToken;
+  const lengths = gridAround(state.aspect,0.25,2.5), heights = gridAround(state.height,0.2,1.5);
+  const rolls = Number($('grid-rolls').value), params = clone(state.params), label = variantLabel();
+  const cells = heights.flatMap(h => lengths.map(l => ({h,l,row:null})));
+  state.grid = { lengths, heights, rolls, params, label, cells };
+  const total = cells.length * rolls;
+  setProgress(0);
+  setStatus('Searching 9 shapes with ' + rolls + ' rolls each…');
+  renderGrid();
+  await Promise.all(cells.map(cell => runRolls(cell.l, rolls, { ...params, height_ratio:cell.h }, (row) => {
+    cell.row = row;
+    const done = cells.reduce((s,c) => s + (c.row?.rolls || 0),0);
+    setProgress(done/total);
+    setStatus('Search: ' + done.toLocaleString() + ' of ' + total.toLocaleString() + ' rolls');
+    renderGrid();
+  })));
+  if (token !== jobToken) return;
+  setBusy(false);
+  renderGrid();
+  const done = cells.reduce((s,c) => s + (c.row?.rolls || 0),0);
+  setStatus('Search finished: ' + done.toLocaleString() + ' rolls. Select a measured cell, then validate with fresh rolls.' +
+    (done < total ? ' Some batches failed.' : ''));
 }
 
 // ==========================================================================
@@ -672,7 +874,7 @@ function drawDie(ctx, cam, verts, normals, mat, pos, opts = {}) {
     const nw = mulMat(mat, normals[j]);
     const fc = idx.reduce((s, i) => [s[0] + wv[i][0] / idx.length, s[1] + wv[i][1] / idx.length, s[2] + wv[i][2] / idx.length], [0, 0, 0]);
     if (dot3(nw, sub3(cam.eye, fc)) <= 0) return;
-    const base = j < 2 ? COLORS.end : COLORS.side;
+    const base = j < 2 ? COLORS.end : opts.binomial && j === 3 ? '#0d9488' : COLORS.side;
     const k = 0.55 + 0.5 * Math.max(0, dot3(nw, light));
     ctx.fillStyle = opts.highlight === j ? '#ffd34d' : shade(base, k);
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
@@ -685,7 +887,7 @@ function drawDie(ctx, cam, verts, normals, mat, pos, opts = {}) {
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.font = '11px Roboto, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(FACE_LABELS[j], p[0], p[1] + 4);
+      ctx.fillText((opts.binomial ? BINOMIAL_FACE_NAMES : FACE_LABELS)[j], p[0], p[1] + 4);
     }
   });
   return center;
@@ -728,10 +930,10 @@ function drawPreview() {
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
   const s = state.params.side_mm / 1000;
-  const { verts, normals } = makeTriPrism(state.aspect, s);
-  const size = Math.max(state.aspect * s, s);
+  const { verts, normals } = shapeGeometry(state.aspect, geometryParams());
+  const size = Math.max(state.aspect * s, s, isBinomial() ? state.height*s : 0);
   const cam = camera([0, 0, 0], size * 2.6, -55, 22, w, h, 0.8);
-  drawDie(ctx, cam, verts, normals, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], { labels: true });
+  drawDie(ctx, cam, verts, normals, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], { labels: true, binomial: isBinomial() });
 }
 
 // ==========================================================================
@@ -743,15 +945,16 @@ async function watchRoll() {
   $('watch-card').hidden = false;
   $('watch').disabled = true;
   $('watch-status').textContent = 'Simulating one throw…';
-  const aspect = state.aspect, params = clone(state.params);
+  const aspect = state.aspect, params = geometryParams(), bin = isBinomial(), label = variantLabel();
   const rec = await recordOne(aspect, params);
-  $('watch').disabled = readyCount === 0;
+  $('watch').disabled = state.busy || readyCount === 0;
+  if (bin !== isBinomial()) return;
   if (!rec || rec.type !== 'recorded') { $('watch-status').textContent = 'That throw could not be simulated.'; return; }
   cancelAnimationFrame(replayRAF);
   const canvas = $('viewer');
   const frames = rec.frames;
   const s = params.side_mm / 1000;
-  const size = Math.max(aspect * s, s);
+  const size = Math.max(aspect * s, s, (params.height_ratio || 0)*s);
   let target = frames[0].pos.slice();
   target[2] = 0;
   const t0 = performance.now();
@@ -767,7 +970,7 @@ async function watchRoll() {
     const cam = camera([target[0], target[1], size * 0.6], size * 9, -60, 28, w, h, 0.9);
     drawTable(ctx, cam, target, size * 14, s);
     const last = i === frames.length - 1;
-    drawDie(ctx, cam, rec.verts, rec.normals, fr.mat, fr.pos, { shadow: true });
+    drawDie(ctx, cam, rec.verts, rec.normals, fr.mat, fr.pos, { shadow: true, binomial: bin, labels: bin });
     ctx.fillStyle = '#555';
     ctx.font = '13px Roboto, sans-serif';
     ctx.textAlign = 'left';
@@ -776,8 +979,8 @@ async function watchRoll() {
     else {
       const what = !rec.settled ? 'It never settled within 6 seconds.'
         : rec.cocked ? 'It came to rest cocked, more than 5° off any face.'
-        : `It came to rest on <b>${FACE_LABELS[rec.face]}</b>${rec.face < 2 ? ' (an end)' : ' (a side)'} after ${tEnd.toFixed(2)} s.`;
-      $('watch-status').innerHTML = `${what} L/s = ${fmt(aspect)}, ${variantLabel()}.`;
+        : `It came to rest on <b>${(bin ? BINOMIAL_FACE_NAMES : FACE_LABELS)[rec.face]}</b>${rec.face < 2 ? ' (an end)' : ' (a side)'} after ${tEnd.toFixed(2)} s.`;
+      $('watch-status').innerHTML = `${what} ${bin ? 'L/w = ' + fmt(aspect) + ', h/w = ' + fmt(params.height_ratio) : 'L/s = ' + fmt(aspect)}, ${label}.`;
     }
   };
   $('watch-status').textContent = 'Rolling…';

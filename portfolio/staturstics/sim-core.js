@@ -36,6 +36,10 @@ export const SENS_VARIANTS = [
 
 export const FACE_LABELS = ['end +', 'end −', 'side 1', 'side 2', 'side 3'];
 export const N_FACES = 5;
+export const EQUILATERAL_HEIGHT = Math.sqrt(3) / 2;
+export const BINOMIAL_ORDER = Object.freeze([0, 2, 3, 4, 1]);
+export const BINOMIAL_LABELS = Object.freeze(['A', 'B', 'C', 'D', 'E']);
+export const BINOMIAL_TARGET = Object.freeze([1/16, 4/16, 6/16, 4/16, 1/16]);
 
 // --------------------------------------------------------------------------
 // Random numbers (seeded, so a run can be repeated)
@@ -82,9 +86,21 @@ export function makeRng(seed) {
 // Geometry
 // --------------------------------------------------------------------------
 
-/** Equilateral triangular prism, axis along body x, centroid at origin.
+/** Isosceles triangular prism, axis along body x, centroid at origin.
+ *  heightRatio is triangle height divided by its base width.
  *  Returns { verts: [[x,y,z]x6], normals: [[x,y,z]x5] } in metres. */
-export function makeTriPrism(aspect, side) {
+export function makeTriPrism(aspect, side, heightRatio = EQUILATERAL_HEIGHT) {
+  // Preserve the original equilateral mesh exactly for the reference study.
+  if (heightRatio !== EQUILATERAL_HEIGHT) {
+    if (!Number.isFinite(heightRatio) || heightRatio <= 0) throw new RangeError('Height ratio must be positive');
+    const L = aspect * side, h = heightRatio * side;
+    const tri = [[0, 0, 2*h/3], [0, -side/2, -h/3], [0, side/2, -h/3]];
+    const verts = [...tri.map(v => [L/2, v[1], v[2]]), ...tri.map(v => [-L/2, v[1], v[2]])];
+    const q = Math.hypot(heightRatio, 0.5);
+    // Outward normals in the original face order: A, E, B, C, D.
+    const normals = [[1,0,0], [-1,0,0], [0,-heightRatio/q,0.5/q], [0,0,-1], [0,heightRatio/q,0.5/q]];
+    return { verts, normals };
+  }
   const R = side / Math.sqrt(3);
   const L = aspect * side;
   const tri = [90, 210, 330].map((d) => {
@@ -104,7 +120,7 @@ export function makeTriPrism(aspect, side) {
 }
 
 export function shapeGeometry(aspect, p) {
-  return makeTriPrism(aspect, p.side_mm / 1000);
+  return makeTriPrism(aspect, p.side_mm / 1000, p.height_ratio);
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -394,7 +410,19 @@ export function summarize(aspect, counts, rolls, unsettled, cockedN, p) {
     chi2_p_ends: chisquareEqual(counts.slice(0, 2)),
     chi2_p_sides: chisquareEqual(counts.slice(2)),
     p_end_solid_angle: sa[0] + sa[1],
+    solid_angles: sa,
+    chi2_p_slopes: chisquareEqual([counts[2], counts[4]]),
   };
+}
+
+/** Pearson discrepancy per observation, and the fixed-target test (4 df).
+ *  Calibration candidates must be validated on fresh rolls. */
+export function binomialFit(row) {
+  if (!row.valid) return { loss: NaN, chi2: NaN, p: NaN, maxError: NaN };
+  const probs = BINOMIAL_ORDER.map(i => row.counts[i] / row.valid);
+  const loss = probs.reduce((sum, prob, i) => sum + (prob - BINOMIAL_TARGET[i]) ** 2 / BINOMIAL_TARGET[i], 0);
+  const chi2 = row.valid * loss;
+  return { loss, chi2, p: Math.exp(-chi2/2) * (1 + chi2/2), maxError: Math.max(...probs.map((v,i) => Math.abs(v - BINOMIAL_TARGET[i]))) };
 }
 
 /** Binomial GLM logit(P_end) = b0 + b1 log a + b2 (log a)^2, fit by IRLS. */

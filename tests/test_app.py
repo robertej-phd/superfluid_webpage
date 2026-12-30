@@ -238,6 +238,9 @@ def test_staturstics(client, host):
     page = client.get(url + "/staturstics/")
     assert page.status_code == 200
     assert "Staturstics" in page.text and 'src="app.js"' in page.text
+    assert all(f'id="{control}"' in page.text for control in
+               ("mode", "aspect-range", "height-range", "binomial-results", "grid-run"))
+    assert "1 : 4 : 6 : 4 : 1" in page.text
     redirect = client.get(url + "/statistics/")
     assert redirect.status_code == 200 and "../staturstics/" in redirect.text
     for path in ("style.css", "app.js", "worker.js", "sim-core.js",

@@ -6,7 +6,37 @@ a rigid-body physics simulation and shows how the die's length sets the odds
 of each face. Everything runs in the visitor's browser; there is no server
 code and nothing to build.
 
-## What it does
+## Binomial die designer (default)
+
+Design a physical die to approximate the normalized weights 1:4:6:4:1,
+i.e. Binomial(4, 0.5). The triangular ends are A and E, the equal sloping
+rectangles are B and D, and the rectangular base is C. Symmetry ensures
+paired faces are equally likely under the symmetric throw model, in the
+limit of many rolls. Two independently adjustable ratios are:
+
+- L/w: prism length divided by triangle base width.
+- h/w: isosceles triangle height divided by base width. The uniform
+  centroid lies one-third of the height above the base.
+
+The starting ratios (0.872, 0.400) come from a solid-angle approximation,
+not a calibrated rigid-body result. The displayed target and analytical
+estimate are distinct from actual simulated proportions and Wilson
+intervals. The Pearson discrepancy per observation is
+sum((p_measured - p_target)^2 / p_target). The adjacent 3 × 3 grid search
+offers a first-pass, noisy calibration with bounded ±15% perturbations;
+select a candidate and validate it with fresh independent rolls. The
+fixed-target goodness-of-fit p-value is not an optimization certificate.
+
+Use the Experiment selector to restore the **original fair-d5 study**.
+That mode retains the original equilateral mesh and reference data; the
+new ratios do not alter the reference sweep or Python implementation.
+
+Run the geometry and statistics unit checks with Node 22+:
+```sh
+node --experimental-default-type=module portfolio/staturstics/tools/test-geometry.mjs
+```
+
+## Original fair-d5 study
 
 - **Roll:** pick the length-to-side ratio L/s, a table and throw preset (or
   your own friction, bounce, size, density and throw ranges) and a number of
@@ -24,9 +54,9 @@ code and nothing to build.
 
 The physics is MuJoCo 4.2, the same engine and version as the Python study,
 using Google DeepMind's official WebAssembly build (`vendor/mujoco/`,
-Apache 2.0). `sim-core.js` is a line-for-line port of `python/dice_sim.py`:
+Apache 2.0). The equilateral mode in `sim-core.js` is a port of `python/dice_sim.py`:
 same MJCF model, contact settings, throw distribution, settling rule and
-face classification. The page spreads batches of 50 dice across Web Workers
+face classification. The binomial geometry uses the same physics and a new isosceles mesh. The page spreads batches of 50 dice across Web Workers
 (one per CPU core, minus one). A typical laptop core does about 50 rolls a
 second.
 
