@@ -224,3 +224,24 @@ body:not(.designer) .result ~ .card:not(.physics) { order: 2; }
   .prob-table i { display: none; }
   .link-btn { font-size: 12px; }
 }
+
+/* Simulation fit and independent checks */
+#fit-panel { padding: 13px 14px; margin-top: 14px; border-radius: 8px; background: #f1f5fc; }
+.fit-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fit-actions label { margin-left: auto; color: var(--muted); font-size: 13px; }
+#fit-level { font-size: 13px; }
+#fit-panel p { margin: 8px 0 0; }
+#fit-panel p:empty { display: none; }
+#fit-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+#fit-result { border-top: 1px solid #ccd8ea; margin-top: 10px; padding-top: 8px; }
+#fit-result .prob-table { font-size: 13px; }
+#fit-result .prob-table th { font-weight: 500; }
+#fit-result .prob-table td, #fit-result .prob-table th { padding: 4px 0; }
+#fit-result tr:last-child { color: #134895; border-bottom: none; }
+#fit-result a { color: #204e94; }
+@media (max-width: 420px) {
+  #fit-panel { padding: 12px 10px; }
+  .fit-actions label { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  #fit-level { margin-left: auto; }
+  #fit-result .prob-table { font-size: 12px; }
+}

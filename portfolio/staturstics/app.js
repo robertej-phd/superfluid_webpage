@@ -4,7 +4,8 @@ import {
   binomialFit,
   PRISM_FACES, exportPrismSTL, prismSTLFilename,
 } from './sim-core.js?v=theory-1';
-import { createComparison, download } from './comparison.js?v=theory-1';
+import { createComparison, download } from './comparison.js?v=fit-1';
+import { FIT_LEVELS, fitBudget, optimizeDie } from './optimizer.js?v=fit-1';
 import { BASIN_COLORS, drawBasins } from './basins.js?v=theory-1';
 
 // ==========================================================================
@@ -63,6 +64,7 @@ const state = {
   fairAspect: 0.624,
   binomialAspect: GEOMETRIC_SOLUTION.aspect,
   grid: null,
+  fitting: false,
   study: null,          // rows of sweep_results.csv
   studyCross: null,     // crossings.json
   studySens: null,      // rows of sensitivity csv
@@ -91,13 +93,26 @@ function startPool() {
     const w = new Worker(new URL('./worker.js?v=theory-1', import.meta.url), { type: 'module' });
     w.busy = false;
     w.onmessage = (ev) => onWorkerMessage(w, ev.data);
-    w.onerror = (e) => setStatus(`The physics engine failed to load: ${e.message || 'unknown error'}.`);
+    w.onerror = e => {
+      if (w.ready) readyCount--;
+      w.ready = false;
+      const message = e.message || 'Physics worker failed.';
+      if (!readyCount && state.busy) {
+        if (state.fitting) $('fit-status').textContent = 'Fit interrupted. Reload to restart the physics engine.';
+        cancelAll();
+        setFitting(false);
+        setBusy(false);
+        setProgress(0);
+      }
+      onWorkerMessage(w, { type:'error', id:w.currentId, message });
+    };
     workers.push(w);
   }
 }
 
 function onWorkerMessage(w, msg) {
   if (msg.type === 'ready') {
+    w.ready = true;
     readyCount++;
     if (readyCount === 1) onEngineReady();
     pump();
@@ -115,24 +130,24 @@ function onWorkerMessage(w, msg) {
 
 function pump() {
   for (const w of workers) {
-    if (w.busy || !queue.length) continue;
+    if (!w.ready || w.busy || !queue.length) continue;
     const task = queue.shift();
     const id = ++msgId;
     pending.set(id, task.cb);
+    w.currentId = id;
     w.busy = true;
     w.postMessage({ ...task.msg, id });
   }
 }
 
 /** Run `rolls` rolls at `aspect`, calling onUpdate(summary, done) as batches land. */
-function runRolls(aspect, rolls, params, onUpdate) {
+function runRolls(aspect, rolls, params, onUpdate, base = randomSeed()) {
   const token = jobToken;
   return new Promise((resolve) => {
     const cancel = () => resolve(null);
     cancellations.add(cancel);
     const counts = [0, 0, 0, 0, 0];
     let doneRolls = 0, unsettled = 0, cocked = 0, nBatches = 0, landed = 0;
-    const base = randomSeed();
     for (let left = rolls; left > 0; left -= BATCH) {
       const n = Math.min(BATCH, left);
       const seed = (base + nBatches++) >>> 0;
@@ -269,6 +284,8 @@ function resetGeometry() {
 }
 
 function refreshGeometry() {
+  $('fit-result').hidden = true;
+  $('fit-status').textContent = '';
   $('export-status').textContent = '';
   $('watch-card').hidden = true;
   cancelAnimationFrame(replayRAF);
@@ -304,7 +321,8 @@ function switchMode(mode) {
   document.body.classList.toggle('designer', bin);
   for (const id of ['basin-figure','physical','pilot-geometry','theory-note','export-csv']) $(id).hidden = !bin;
   $('uncertainty').hidden = true;
-  $('reset-geometry').textContent = bin ? 'Solve for target' : 'Reset geometry';
+  $('fit-panel').hidden = !bin;
+  $('reset-geometry').textContent = bin ? 'Theory solution' : 'Reset geometry';
   $('results-title').textContent = bin ? 'Landing probabilities' : 'Results';
   $('model-hint').textContent = bin ? 'Drag to rotate. Each region’s share of the sphere gives that face’s probability.' :
     'Drag to rotate. The original study found a fair point at L/s = 0.624.';
@@ -370,6 +388,10 @@ function initControls() {
   $('pilot-geometry').addEventListener('click', () => applyGeometry({aspect:0.730, height:0.460}));
   initPreview();
   $('download-stl').addEventListener('click', downloadSTL);
+  $('fit-run').addEventListener('click', runFit);
+  $('fit-stop').addEventListener('click', stopRun);
+  $('fit-level').addEventListener('change', showFitBudget);
+  showFitBudget();
   $('grid-run').addEventListener('click', runGrid);
   $('run').addEventListener('click', runSingle);
   $('stop').addEventListener('click', stopRun);
@@ -391,6 +413,8 @@ function setBusy(b) {
   $('sweep-run').disabled = b || readyCount === 0;
   $('sens-run').disabled = b || readyCount === 0;
   $('watch').disabled = b || readyCount === 0;
+  $('fit-run').disabled = b || readyCount === 0;
+  $('fit-level').disabled = b;
   $('grid-run').disabled = b || readyCount === 0;
   $('stop').disabled = !b;
   for (const id of ['mode','aspect','aspect-range','height','height-range','variant','reset-geometry','pilot-geometry','saved-shapes','rolls','grid-rolls','sw-min','sw-max','sw-n','sw-rolls','sens-rolls']) $(id).disabled = b;
@@ -403,6 +427,15 @@ function setProgress(f) { $('bar').style.width = `${Math.round(f * 100)}%`; }
 
 function stopRun() {
   cancelAll();
+  if (state.fitting) {
+    setFitting(false);
+    setBusy(false);
+    setProgress(0);
+    const message = 'Fit stopped. Your selected shape and saved rolls are unchanged.';
+    $('fit-status').textContent = message;
+    setStatus(message);
+    return;
+  }
   if (isBinomial()) comparison.finishRun();
   setBusy(false);
   setProgress(0);
@@ -504,6 +537,102 @@ function showResult(r, params, label) {
 // ==========================================================================
 // Local 2-D search (in the browser, no server computation)
 // ==========================================================================
+
+// Fit both shape ratios, using the selected die width and throw conditions.
+function showFitBudget() {
+  const level = $('fit-level').value, n = FIT_LEVELS[level].check;
+  $('fit-hint').textContent = 'Start from theory and tune both ratios for the settings below. ' +
+    fitBudget(level).toLocaleString() + ' rolls total, including ' + n.toLocaleString() +
+    ' fresh rolls per shape. The fitted die loads automatically.';
+}
+
+function showFitResult({ shape, initial, fitted }, level) {
+  const pct = p => fmt(p*100,2) + '%';
+  const row = (label, r) => '<tr><th scope="row">' + label + '</th><td>' + pct(r.p_end) +
+    '</td><td>' + pct(r.faces[3].p) + '</td><td>' + fmt(100*binomialFit(r).maxError,2) + ' pp</td></tr>';
+  const n = FIT_LEVELS[level].check;
+  const unchanged = shape.aspect === GEOMETRIC_SOLUTION.aspect && shape.height === GEOMETRIC_SOLUTION.height;
+  const note = unchanged ? 'The fit kept the starting shape.' :
+    binomialFit(fitted).loss < binomialFit(initial).loss ? 'The fit reduced Pearson discrepancy.' :
+      'Pearson discrepancy did not improve. Theory solution restores the starting shape.';
+  $('fit-result').innerHTML = '<table class="prob-table" aria-label="Independent simulated checks">' +
+    '<thead><tr><th>Fresh rolls</th><th>A + E</th><th>C</th><th>Max gap</th></tr></thead><tbody>' +
+    '<tr><th scope="row">Target</th><td>12.50%</td><td>37.50%</td><td>—</td></tr>' +
+    row('Start', initial) + row('Fitted', fitted) + '</tbody></table>' +
+    '<p class="hint">' + note + ' Max gap is the largest face error. ' +
+    (initial.valid === n && fitted.valid === n ? n.toLocaleString() + ' valid rolls per shape.' :
+      'Valid rolls · start ' + initial.valid.toLocaleString() + ', fitted ' + fitted.valid.toLocaleString() +
+      ' of ' + n.toLocaleString() + ' each.') +
+    ' Download the STL and <a href="#physical">record physical rolls</a> to check the print.</p>';
+  $('fit-result').hidden = false;
+}
+
+function setFitting(active) {
+  state.fitting = active;
+  $('fit-progress').hidden = !active;
+  $('fit-stop').hidden = !active;
+  $('physical').inert = active;
+  $('download-stl').disabled = active;
+}
+
+async function runFit() {
+  if (!isBinomial() || state.busy) return;
+  if (!$('counts-form').hidden) {
+    $('fit-status').textContent = 'Save or cancel your physical count edits before fitting another shape.';
+    return;
+  }
+  cancelAll();
+  const token = jobToken, level = $('fit-level').value, total = fitBudget(level);
+  const params = clone(state.params), label = variantLabel();
+  let stage, completed = 0;
+  setFitting(true);
+  setBusy(true);
+  $('fit-result').hidden = true;
+  function progress() {
+    const f = completed / total;
+    $('fit-progress').value = f;
+    setProgress(f);
+    const message = stage + ' · ' + completed.toLocaleString() + ' / ' + total.toLocaleString() + ' rolls';
+    $('fit-status').textContent = message;
+    setStatus(message);
+  }
+  try {
+    const result = await optimizeDie({
+      level, seed: randomSeed(),
+      onStage(name, center) {
+        stage = name + ' · L/w ' + fmt(center.aspect,4) + ' · h/w ' + fmt(center.height,4);
+        progress();
+      },
+      simulate(shape, n, seed) {
+        let last = 0;
+        return runRolls(shape.aspect, n, { ...params, height_ratio:shape.height }, row => {
+          completed += row.rolls - last;
+          last = row.rolls;
+          progress();
+        }, seed);
+      },
+    });
+    if (token !== jobToken || !result) return;
+    // Only this independent check enters the selected shape's trial record.
+    applyGeometry(result.shape);
+    comparison.previewRun(result.fitted, geometryParams(), 'Fit validation · ' + label, {validation:true});
+    comparison.finishRun();
+    showFitResult(result, level);
+    $('fit-status').textContent = 'Fitted die loaded · ' + params.side_mm + ' mm · ' + label;
+    setStatus('Fit complete. The chart and STL use the fitted die. Simulation shows the fresh validation rolls.');
+  } catch (error) {
+    if (token !== jobToken) return;
+    cancelAll();
+    setFitting(false);
+    setBusy(false);
+    const message = 'Fit stopped. ' + error.message;
+    $('fit-status').textContent = message;
+    setStatus(message);
+    setProgress(0);
+  } finally {
+    if (token === jobToken) { setFitting(false); setBusy(false); }
+  }
+}
 
 function gridAround(v, lo, hi) {
   const d = Math.min((hi-lo)/3, Math.max(0.025, v*0.15));

@@ -53,8 +53,8 @@ function probabilityChart(theory, sim, real) {
     groups + '</div></div>';
 }
 
-function probabilityTable(theory, sim, real) {
-  const sample = (s,i) => s ? pct(s.values[i].p) + '<small>' + pp(s.values[i].p - theory[i]) + ' pp</small>' : '—';
+function probabilityTable(theory, sim, real, reference) {
+  const sample = (s,i) => s ? pct(s.values[i].p) + '<small>' + pp(s.values[i].p - reference[i]) + ' pp</small>' : '—';
   const names = ['end','slope','base','slope','end'];
   return '<table class="prob-table" aria-label="Landing probabilities by face"><thead><tr><th>Face</th>' +
     '<th>Target</th><th>Theory</th><th>Simulated</th><th>Physical</th></tr></thead><tbody>' +
@@ -117,15 +117,21 @@ export function createComparison(applyGeometry) {
     const error = gap(theory, target);
     $('headline').textContent = error < 1e-12 ? 'Theory matches the 1 : 4 : 6 : 4 : 1 target.' :
       'Largest gap between theory and target · ' + (error < .00005 ? '<0.01' : (100*error).toFixed(2)) + ' pp';
-    $('binomial-results').innerHTML = probabilityChart(theory, sim, real) + probabilityTable(theory, sim, real);
+    const validation = sim && snapshot.validation === true;
+    if (validation && JSON.stringify(params) === JSON.stringify(snapshot.params)) {
+      $('headline').textContent = 'Fresh validation · largest gap from target ' +
+        (100*sim.fit.maxError).toFixed(2) + ' pp across five faces.';
+    }
+    $('binomial-results').innerHTML = probabilityChart(theory, sim, real) + probabilityTable(theory, sim, real, validation ? target : theory);
     const notes = [];
-    if (sim || real) notes.push('Signed differences are percentage points (pp) from theory.');
+    if (sim || real) notes.push('Signed differences are percentage points (pp) from ' + (validation ? 'target.' : 'theory.'));
     else notes.push('Theory assumes a uniform die, random orientation and negligible momentum.');
     if (snapshot) {
       notes.push('Simulation · ' + (sim?.valid || 0).toLocaleString() + ' valid · ' + snapshot.label + '.');
       if (snapshot.unsettled || snapshot.cocked) notes.push('Excluded ' + snapshot.unsettled + ' unsettled and ' + snapshot.cocked + ' cocked.');
       if (JSON.stringify(params) !== JSON.stringify(snapshot.params)) notes.push('Saved run used different physics settings.');
     }
+    if (real) notes.push('Largest physical gap from target · ' + (100*real.fit.maxError).toFixed(2) + ' pp.');
     if (real && sim) notes.push('Largest physical vs simulated gap · ' +
       (100*gap(real.values.map(f=>f.p),sim.values.map(f=>f.p))).toFixed(2) + ' pp.');
     $('compare').textContent = notes.join(' ');
@@ -222,8 +228,8 @@ export function createComparison(applyGeometry) {
       updateTally();
       render();
     },
-    previewRun(row, runParams, label) {
-      pending = { counts:order.map(id => row.counts[id]), label, params:runParams,
+    previewRun(row, runParams, label, {validation = false} = {}) {
+      pending = { counts:order.map(id => row.counts[id]), label, validation, params:runParams,
         unsettled:row.unsettled, cocked:row.cocked };
       render();
     },

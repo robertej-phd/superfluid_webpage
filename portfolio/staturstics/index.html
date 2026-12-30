@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Staturstics · Prism dice</title>
   <meta name="description" content="Design a triangular prism for a target distribution, compare geometric predictions with rigid-body simulations, then record rolls of a printed die.">
-  <link rel="stylesheet" href="style.css?v=theory-1">
+  <link rel="stylesheet" href="style.css?v=fit-1">
 </head>
 <body class="designer">
   <header>
@@ -47,13 +47,29 @@
         </div>
         <p class="dims" id="dims"></p>
         <div class="geometry-actions">
-          <button id="reset-geometry" type="button" class="primary">Solve for target</button>
+          <button id="reset-geometry" type="button">Theory solution</button>
           <button id="pilot-geometry" type="button" title="Previous pilot ratios of 0.730 and 0.460">Pilot shape</button>
           <button id="download-stl" type="button" aria-describedby="export-note">Download STL</button>
         </div>
         <p id="export-note" class="hint">Unmarked solid in mm, base flat on the print bed.</p>
         <p id="export-status" class="hint" role="status"></p>
         <label id="saved-row" hidden>Saved shapes <select id="saved-shapes"></select></label>
+      </div>
+      <div id="fit-panel">
+        <div class="fit-actions">
+          <button id="fit-run" type="button" class="primary" disabled>Optimize for throws</button>
+          <label for="fit-level">Budget</label>
+          <select id="fit-level" aria-describedby="fit-hint">
+            <option value="quick">Quick</option>
+            <option value="standard" selected>Standard</option>
+            <option value="precise">Precise</option>
+          </select>
+          <button id="fit-stop" type="button" hidden>Stop</button>
+        </div>
+        <p id="fit-hint" class="hint"></p>
+        <progress id="fit-progress" value="0" max="1" aria-label="Optimization progress" hidden></progress>
+        <p id="fit-status" class="hint" role="status"></p>
+        <div id="fit-result" hidden></div>
       </div>
     </section>
 
@@ -74,7 +90,7 @@
         <summary>How the geometry predicts a roll</summary>
         <p>Imagine looking out from the die’s center of mass. A face that fills 1/16 of your view over the whole sphere has a 6.25% chance of landing down. For this uniform prism, every face is stable and every vertex is unstable.</p>
         <p>With uniform initial orientations and negligible momentum, the probability is the face’s solid angle divided by 4π. The solver adjusts both ratios to match one end and the base. Symmetry and normalization fix the other faces.</p>
-        <p>Momentum can carry the die across a boundary. Compare the simulation and printed rolls below. <a href="https://doi.org/10.1145/3731203">Baktash et al. (2025), §2.4.1</a></p>
+        <p>Momentum can carry the die across a boundary. Optimize for throws starts from the theory solution and uses two rounds of MuJoCo rolls to adjust length and height. It pools matching ends and slopes during fitting, then checks all five faces on fresh rolls for each shape. Test a print under the same conditions to see how closely it agrees. <a href="https://doi.org/10.1145/3731203">Baktash et al. (2025), §2.4.1</a></p>
       </details>
     </section>
 
@@ -114,7 +130,7 @@
 
     <section class="card" id="physical">
       <div class="heading-row"><h2>Physical rolls</h2><output id="physical-total" aria-live="polite">0 rolls</output></div>
-      <p class="hint">Mark the printed faces A–E to match the preview. Tap the face that lands <strong>down</strong>, or enter totals.</p>
+      <p class="hint">Print the selected STL at uniform density. Mark the faces A–E to match the preview. Tap the face that lands <strong>down</strong>, or enter totals.</p>
       <div id="tally"></div>
       <div class="tally-actions">
         <button id="undo" type="button" disabled>Undo</button>
@@ -193,6 +209,6 @@
 
   <footer><p>Physics by MuJoCo (Apache 2.0) · Staturstics</p></footer>
 
-  <script type="module" src="app.js?v=theory-1"></script>
+  <script type="module" src="app.js?v=fit-1"></script>
 </body>
 </html>

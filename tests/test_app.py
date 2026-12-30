@@ -241,13 +241,14 @@ def test_staturstics(client, host):
     assert all(f'id="{control}"' in page.text for control in
                ("mode", "aspect-range", "height-range", "binomial-results", "grid-run", "download-stl",
                 "export-note", "export-status", "basins", "reset-geometry", "pilot-geometry",
-                "tally", "count-fields", "saved-shapes", "export-csv"))
+                "tally", "count-fields", "saved-shapes", "export-csv",
+                "fit-run", "fit-level", "fit-stop", "fit-progress", "fit-result"))
     assert "1 : 4 : 6 : 4 : 1" in page.text
     assert 'id="face-chart" class="chart" hidden' in page.text
     redirect = client.get(url + "/statistics/")
     assert redirect.status_code == 200 and "../staturstics/" in redirect.text
     for path in ("style.css", "app.js", "worker.js", "sim-core.js",
-                 "comparison.js", "experiments.js", "basins.js",
+                 "comparison.js", "experiments.js", "basins.js", "optimizer.js",
                  "data/crossings.json", "data/sweep_results.csv",
                  "data/sensitivity_aspect0.62.csv", "vendor/mujoco/mujoco.js"):
         assert client.get(url + "/staturstics/" + path).status_code == 200

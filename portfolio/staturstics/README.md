@@ -20,7 +20,7 @@ limit of many rolls. Two independently adjustable ratios are:
 
 ### Theory, simulation and physical trials
 
-**Solve for target** restores the default geometric solution. Following
+**Theory solution** restores the default geometric solution. Following
 [Baktash et al., §2.4.1](https://doi.org/10.1145/3731203), all five faces are
 stable and every vertex is unstable on this homogeneous prism. For each
 positive length and height, the centroid projects inside each face, and
@@ -35,8 +35,39 @@ and h/w ≈ 0.400213. Changing the width preserves the theoretical odds.
 The full precision ratios drive the simulation and STL. The **Pilot shape**
 button restores the previous exploratory ratios (0.730, 0.460).
 
-**Roll** runs MuJoCo with the current physics settings. Signed differences
-are percentage points from theory. The 3 × 3 search ranks nearby shapes by
+**Optimize for throws** starts at the geometric solution, even if the
+sliders have moved. It holds the chosen width, density, contact and throw
+settings fixed throughout. The fitted ratios load automatically after
+both independent checks finish. **Download STL** then exports the fitted
+shape. A fresh fit uses new random seeds, so its result can vary.
+
+| Roll budget | Per shape in round 1 | Per shape in round 2 | Fresh checks per shape | Total throws |
+|---|---:|---:|---:|---:|
+| Quick | 100 | 200 | 1,000 | 4,700 |
+| Standard | 250 | 500 | 2,000 | 10,750 |
+| Precise | 500 | 1,000 | 5,000 | 23,500 |
+
+1. Sample nine shapes around the starting point using offsets of −0.35,
+   zero and +0.35 in each log ratio. Fit two local planes in log odds for
+   P(A or E) and P(C given neither end). Symmetry lets us pool A/E and
+   B/D while tuning. Half-count corrections keep logits finite, and each
+   sample is weighted by its estimated precision.
+2. Minimize the fitted Pearson discrepancy for the combined ends, slopes
+   and base over the sampled rectangle. Repeat around the new ratios with
+   ±0.15 log offsets and twice as many throws per shape.
+3. Freeze the candidate. Compare the original geometric solution and the
+   fitted die on separate, fresh batches. Keep all five face frequencies
+   unpooled. The comparison uses the five-face Pearson discrepancy and
+   reports the largest absolute difference from target in percentage
+   points. These checks never select the candidate. A local fit can miss
+   the optimum or fail to improve the starting shape.
+
+Only the candidate's completed validation enters the saved record and
+CSV. Stopping a fit, a missing batch or more than 10% of a sample being
+unsettled or cocked leaves the selected geometry and recorded rolls intact.
+Fit validation displays differences from target. **Roll** runs MuJoCo
+directly and displays differences from theory. The separate 3 × 3 search
+ranks nearby shapes by
 Pearson discrepancy per observation, sum((p_measured - p_target)^2 / p_target).
 Use independent rolls to check any selected shape.
 
@@ -55,10 +86,11 @@ Use the Experiment selector to restore the **original fair-d5 study**.
 That mode retains the original equilateral mesh and reference data; the
 new ratios do not alter the reference sweep or Python implementation.
 
-Run the geometry and statistics unit checks with Node 22+:
+Run the geometry and statistics unit checks with Node 22.7+:
 ```sh
-node --experimental-default-type=module portfolio/staturstics/tools/test-geometry.mjs
-node --experimental-default-type=module portfolio/staturstics/tools/test-experiments.mjs
+node portfolio/staturstics/tools/test-geometry.mjs
+node portfolio/staturstics/tools/test-experiments.mjs
+node portfolio/staturstics/tools/test-optimizer.mjs
 ```
 
 ## Export a printable die
@@ -74,7 +106,7 @@ anisotropy, edge rounding, and table conditions can change the results.
 
 Check the STL mesh, solid volume, dimensions, and face orientation:
 ```sh
-node --experimental-default-type=module portfolio/staturstics/tools/test-stl.mjs
+node portfolio/staturstics/tools/test-stl.mjs
 ```
 
 ## Original fair-d5 study
@@ -105,6 +137,7 @@ second.
 |---|---|
 | `index.html`, `style.css` | page |
 | `app.js` | controls, worker pool, charts, 3D replay |
+| `optimizer.js` | two-stage shape fitting and independent validation with disjoint random seeds |
 | `basins.js` | spherical visualization of the geometric probabilities |
 | `comparison.js`, `experiments.js` | comparison charts, physical roll logs, storage and CSV export |
 | `worker.js` | Web Worker that loads MuJoCo and runs batches |
