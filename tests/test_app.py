@@ -237,7 +237,7 @@ def test_staturstics(client, host):
     assert 'href="/staturstics/"' in client.get(url + "/").text
     page = client.get(url + "/staturstics/")
     assert page.status_code == 200
-    assert "Staturstics" in page.text and 'src="app.js"' in page.text
+    assert "Staturstics" in page.text and 'src="app.js?v=stl-1"' in page.text
     assert all(f'id="{control}"' in page.text for control in
                ("mode", "aspect-range", "height-range", "binomial-results", "grid-run", "download-stl", "export-note", "export-status"))
     assert "1 : 4 : 6 : 4 : 1" in page.text

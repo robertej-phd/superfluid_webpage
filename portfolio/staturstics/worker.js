@@ -1,6 +1,6 @@
 // Web Worker: loads MuJoCo (WebAssembly) once and runs batches of rolls.
 import loadMujoco from './vendor/mujoco/mujoco.js';
-import { rollBatch, recordRoll } from './sim-core.js';
+import { rollBatch, recordRoll } from './sim-core.js?v=stl-1';
 
 let mj = null;
 const ready = loadMujoco().then((m) => { mj = m; postMessage({ type: 'ready' }); })

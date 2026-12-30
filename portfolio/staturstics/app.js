@@ -3,7 +3,7 @@ import {
   summarize, fitCrossing, geomspace, solidAngleFractions, EQUILATERAL_HEIGHT,
   BINOMIAL_ORDER, BINOMIAL_LABELS, BINOMIAL_TARGET, binomialFit,
   PRISM_FACES, exportPrismSTL, prismSTLFilename,
-} from './sim-core.js';
+} from './sim-core.js?v=stl-1';
 
 // ==========================================================================
 // Small helpers
@@ -87,7 +87,7 @@ let msgId = 0;
 
 function startPool() {
   for (let i = 0; i < nWorkers; i++) {
-    const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('./worker.js?v=stl-1', import.meta.url), { type: 'module' });
     w.busy = false;
     w.onmessage = (ev) => onWorkerMessage(w, ev.data);
     w.onerror = (e) => setStatus(`The physics engine failed to load: ${e.message || 'unknown error'}.`);
