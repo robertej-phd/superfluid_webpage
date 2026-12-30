@@ -1,0 +1,62 @@
+# Staturstics: prism dice simulator
+
+A static web app, served at `/staturstics/`, that rolls a triangular-prism
+die ("d5": two triangular ends, three rectangular sides) thousands of times in
+a rigid-body physics simulation and shows how the die's length sets the odds
+of each face. Everything runs in the visitor's browser; there is no server
+code and nothing to build.
+
+## What it does
+
+- **Roll:** pick the length-to-side ratio L/s, a table and throw preset (or
+  your own friction, bounce, size, density and throw ranges) and a number of
+  rolls. Results update live: P(either end) with a 95% Wilson interval, each
+  face's probability, a fair-d5 verdict, symmetry checks, and a comparison with
+  the original study and the solid-angle model.
+- **Watch one roll:** simulates one throw and replays it in 3D.
+- **Face odds vs length:** the original 240,000-roll study with your runs
+  added. You can run your own sweep of lengths; the fair point is fitted the
+  same way as the study (logistic curve in log L/s, bootstrap interval).
+- **How much does the table matter:** the study's seven table and throw
+  conditions at L/s = 0.62, and a button to run all seven at your length.
+
+## How it works
+
+The physics is MuJoCo 4.2, the same engine and version as the Python study,
+using Google DeepMind's official WebAssembly build (`vendor/mujoco/`,
+Apache 2.0). `sim-core.js` is a line-for-line port of `python/dice_sim.py`:
+same MJCF model, contact settings, throw distribution, settling rule and
+face classification. The page spreads batches of 50 dice across Web Workers
+(one per CPU core, minus one). A typical laptop core does about 50 rolls a
+second.
+
+| file | role |
+|---|---|
+| `index.html`, `style.css` | page |
+| `app.js` | controls, worker pool, charts, 3D replay |
+| `worker.js` | Web Worker that loads MuJoCo and runs batches |
+| `sim-core.js` | geometry, MJCF, throws, settling, statistics (shared by browser and Node) |
+| `data/` | results of the original Python study |
+| `python/` | the original Python simulator and its README |
+| `tools/node-sweep.mjs` | runs the browser code in Node and compares with the study |
+
+## Check against the Python study
+
+The browser code was run in Node (same WebAssembly build) at all 24 aspect
+ratios of `data/sweep_results.csv`, 2,500 rolls each (60,000 rolls). Every
+point agreed with the study within ordinary sampling noise: chi-square 19.7 on
+24 degrees of freedom (p = 0.71), largest |z| = 1.5 apart from the 2.5 point
+where both counts are a handful. No roll failed to settle and none came to
+rest cocked. The fair-d5 length from that run is L/s = 0.627 (95% CI 0.618 to
+0.636), against the study's 0.624 (0.619 to 0.628). Fed the study's own
+counts, the JavaScript fitter returns the study's fair point and coefficients
+exactly.
+
+Individual rolls are not identical to Python's, because the random throws are
+drawn with a different generator; only the statistics are meant to match.
+
+## Hosting
+
+Plain static files. The host must serve `.wasm` files (GitHub Pages and
+Firebase Hosting both do). No special headers are needed: the page uses the
+single-threaded MuJoCo build and runs several of them in parallel workers.
