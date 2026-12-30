@@ -55,10 +55,10 @@ const state = {
   params: clone(DEFAULT_PARAMS),
   variant: 'baseline',
   mode: 'binomial',
-  aspect: 0.872,
-  height: 0.400,
+  aspect: 0.730,
+  height: 0.460,
   fairAspect: 0.624,
-  binomialAspect: 0.872,
+  binomialAspect: 0.730,
   grid: null,
   study: null,          // rows of sweep_results.csv
   studyCross: null,     // crossings.json
@@ -243,7 +243,7 @@ function setHeight(value) {
 }
 
 function resetGeometry() {
-  if (isBinomial()) { state.height = 0.400; setAspect(0.872); }
+  if (isBinomial()) { state.height = 0.460; setAspect(0.730); }
   else setAspect(0.624);
 }
 
@@ -275,9 +275,10 @@ function switchMode(mode) {
   $('height-control').hidden = !bin;
   $('binomial-results').hidden = !bin;
   $('binomial-search').hidden = !bin;
-  $('face-chart').hidden = bin;
+  $('face-chart').toggleAttribute('hidden', bin);
   $('fair-sweep').hidden = bin;
   $('fair-sensitivity').hidden = bin;
+  $('aspect-range').setAttribute('aria-label', bin ? 'Prism length divided by triangle base' : 'Prism length divided by triangle side');
   $('length-label').textContent = bin ? 'Prism length ÷ triangle base (L/w)' : 'Prism length ÷ triangle side (L/s)';
   $('length-hint').textContent = bin ? 'Controls the balance between the ends and the rectangular faces.' : '0.624 is the fair point found by the original study.';
   $('headline').textContent = 'Press Roll to start. Results update live as dice settle.';

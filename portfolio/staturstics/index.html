@@ -27,15 +27,15 @@
           <label for="aspect" id="length-label">Prism length ÷ triangle base (L/w)</label>
           <span class="hint" id="length-hint">Controls the triangular end-face probabilities.</span>
           <div class="slider-row">
-            <input type="range" id="aspect-range" min="0.25" max="2.5" step="0.001" value="0.872" aria-label="Prism length divided by triangle base">
-            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.872">
+            <input type="range" id="aspect-range" min="0.25" max="2.5" step="0.001" value="0.730" aria-label="Prism length divided by triangle base">
+            <input type="number" id="aspect" min="0.25" max="2.5" step="0.001" value="0.730">
           </div>
           <div id="height-control">
             <label for="height">Triangle height ÷ base (h/w)</label>
             <span class="hint">Controls the balance between the rectangular base and the two slopes.</span>
             <div class="slider-row">
-              <input type="range" id="height-range" min="0.2" max="1.5" step="0.001" value="0.4" aria-label="Triangle height divided by base">
-              <input type="number" id="height" min="0.2" max="1.5" step="0.001" value="0.4">
+              <input type="range" id="height-range" min="0.2" max="1.5" step="0.001" value="0.46" aria-label="Triangle height divided by base">
+              <input type="number" id="height" min="0.2" max="1.5" step="0.001" value="0.46">
             </div>
           </div>
           <p class="dims" id="dims"></p>
@@ -82,7 +82,7 @@
       <h2>Results</h2>
       <div class="headline" id="headline"><p class="muted">Press Roll to start. Results update live as dice settle.</p></div>
       <div id="binomial-results"></div>
-      <svg id="face-chart" class="chart" viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
+      <svg id="face-chart" class="chart" hidden viewBox="0 0 640 260" role="img" aria-label="Probability of each face"></svg>
       <p class="hint" id="compare"></p>
     </section>
 

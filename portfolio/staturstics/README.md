@@ -18,8 +18,10 @@ limit of many rolls. Two independently adjustable ratios are:
 - h/w: isosceles triangle height divided by base width. The uniform
   centroid lies one-third of the height above the base.
 
-The starting ratios (0.872, 0.400) come from a solid-angle approximation,
-not a calibrated rigid-body result. The displayed target and analytical
+The analytic starting ratios (0.872, 0.400) came from a solid-angle approximation.
+The UI starts at (0.730, 0.460), a promising pilot candidate (500 baseline
+rolls: 6.8%, 26.0%, 38.4%, 24.2%, 4.6% in A–E order), not a validated
+optimum. The displayed target and analytical
 estimate are distinct from actual simulated proportions and Wilson
 intervals. The Pearson discrepancy per observation is
 sum((p_measured - p_target)^2 / p_target). The adjacent 3 × 3 grid search
