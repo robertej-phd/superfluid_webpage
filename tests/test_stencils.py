@@ -45,3 +45,22 @@ def test_routes():
     assert client.get("https://superfluid.systems/stencils").status_code == 404
     assert client.get("/stencils/stl?diameter=-1").status_code == 422
     assert client.get("/stencils/svg?pattern=bad").status_code == 422
+
+
+def test_optional_tree_star():
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app, base_url="https://hyperfluid.systems")
+    for kind in ("preview", "svg", "stl"):
+        url = f"/stencils/{kind}?pattern=Tree"
+        default = client.get(url)
+        plain = client.get(url+"&show_star=false")
+        assert default.status_code == plain.status_code == 200
+        assert default.content == client.get(url+"&show_star=true").content
+        assert default.content != plain.content
+    for diameter, angle in [(55, 0), (200, 137)]:
+        opts = dict(pattern="Tree", diameter=diameter, angle=angle)
+        _, topped = build(Design(**opts))
+        _, plain = build(Design(**opts, show_star=False))
+        assert len(topped.geoms) == 2
+        assert plain.equals(max(topped.geoms, key=lambda part: part.area))

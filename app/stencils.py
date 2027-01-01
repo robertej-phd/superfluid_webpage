@@ -20,7 +20,7 @@ def oval(x, y, w, h, angle=0):
     return translate(rotate(scale(disk, w, h), angle), x, y)
 
 
-def motif(name, count):
+def motif(name, count, show_star=True):
     def radial(shape):
         return [rotate(shape, i * 360 / count, origin=(0, 0)) for i in range(count)]
 
@@ -86,6 +86,9 @@ def motif(name, count):
     x, y, u, v = shape.bounds
     shape = translate(shape, -(x+u)/2, -(y+v)/2)
     radius = max(hypot(a, b) for a, b in shape.convex_hull.exterior.coords)
+    # Keep the tree's position and scale fixed when removing the topper.
+    if name == "Tree" and not show_star:
+        shape = max(shape.geoms, key=lambda part: part.area)
     return scale(shape, 1/radius, 1/radius, origin=(0, 0))
 
 
@@ -98,6 +101,7 @@ class Design(BaseModel):
     handle: int = Field(32, ge=0, le=60)
     thickness: float = Field(1.2, ge=.6, le=3)
     count: int = Field(8, ge=5, le=12)
+    show_star: bool = True
 
 
 def build(d):
@@ -111,7 +115,8 @@ def build(d):
         if d.handle >= 20:
             plate = plate.difference(Point(end, 0).buffer(3.5, quad_segs=20))
     k = d.diameter*d.size/200
-    holes = rotate(scale(motif(d.pattern, d.count), k, k, origin=(0, 0)), -d.angle, origin=(0, 0))
+    pattern = motif(d.pattern, d.count, d.show_star)
+    holes = rotate(scale(pattern, k, k, origin=(0, 0)), -d.angle, origin=(0, 0))
     plate = plate.difference(holes)
     if not isinstance(plate, Polygon) or not plate.is_valid or plate.buffer(-.45).geom_type != "Polygon":
         raise HTTPException(422, "Narrow supports. Increase design size or reduce the count.")
