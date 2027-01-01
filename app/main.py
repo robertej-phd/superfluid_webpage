@@ -12,6 +12,7 @@ from starlette.routing import Route
 from .printing_mcp import CARD_TYPE, CATALOG_TYPE, PrintingMCP, catalog, server_card
 
 from .config import Settings
+from .stencils import router as stencils_router
 from .inquiries import Inquiry, notify
 from .quotes import MAX_MODEL, PreviewEngine, ProxyEngine, QuoteEngine, process_upload
 
@@ -169,6 +170,8 @@ def create_app(settings: Settings | None = None, engine: QuoteEngine | None = No
             request, "agents.html", {"mcp_base": mcp.base(request) if mcp.available(request) else None},
             headers={"Cache-Control": "no-store"},
         )
+
+    app.include_router(stencils_router)
 
     class Portfolio(StaticFiles):
         async def get_response(self, path, scope):
