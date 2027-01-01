@@ -11,7 +11,8 @@ from shapely import Point, Polygon, LineString, constrained_delaunay_triangles, 
 from shapely.affinity import rotate, scale, translate
 from shapely.geometry.polygon import orient
 
-PATTERNS = ("Fern", "Daisy", "Heart", "Sun", "Stars", "Paw", "Waves", "Orbit")
+PATTERNS = ("Fern", "Daisy", "Heart", "Sun", "Stars", "Paw", "Waves", "Orbit",
+            "Tree", "Cat", "Snowflake", "Moon")
 
 
 def oval(x, y, w, h, angle=0):
@@ -49,6 +50,29 @@ def motif(name, count):
     elif name == "Waves":
         parts = [LineString([(x, 3*sin(x/5)+10*i) for x in range(-23, 24)]).buffer(2.2)
                  for i in (-1, 0, 1)]
+    elif name == "Tree":
+        # A separate star leaves a solid strip above the treetop.
+        right = [(0, 18), (11, 4), (6, 4), (16, -8), (9, -8),
+                 (21, -21), (4, -21), (4, -28)]
+        tree = Polygon(right + [(-x, y) for x, y in right[:0:-1]])
+        topper = Polygon([(r*sin(i*pi/5), 27+r*cos(i*pi/5))
+                          for i, r in enumerate([6, 3]*5)])
+        parts = [tree.buffer(.55), topper.buffer(.35)]
+    elif name == "Cat":
+        # Sitting silhouette with a curled tail and two distinct ears.
+        head = oval(-6, 12, 11, 9.5)
+        ears = Polygon([(-16, 11), (-16, 26), (-6, 18), (4, 26), (4, 11)])
+        tail = [(8, -20), (14, -20)] + [
+            (14+8*cos(t), -12+8*sin(t)) for t in (i*pi/48 for i in range(-23, 24))]
+        parts = [head, ears.buffer(.5), oval(-6, -9, 12, 15),
+                 oval(-6, -19, 15, 6), LineString(tail).buffer(2.8)]
+    elif name == "Snowflake":
+        arm = union_all([LineString([(0, 0), (0, 28)]).buffer(2),
+                         LineString([(-7, 22), (0, 15), (7, 22)]).buffer(1.8)])
+        parts = [rotate(arm, i*60, origin=(0, 0)) for i in range(6)]
+    elif name == "Moon":
+        crescent = oval(0, 0, 25, 25).difference(oval(11, 7, 22, 22))
+        parts = [crescent.buffer(-.7).buffer(.7), star(10, 6, 10), star(22, 20, 5)]
     elif name == "Orbit":
         # Two breaks per ring support each enclosed band.
         parts = [oval(0, 0, 4, 4)]
